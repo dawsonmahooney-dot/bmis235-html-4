@@ -1,0 +1,11 @@
+{
+  // Cloudflare Worker: serves the static site in /public and the AI API at /api/*
+  "name": "bmis235-html-4",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  // Free Cloudflare Workers AI: used automatically when no ANTHROPIC_API_KEY secret is set
+  "ai": { "binding": "AI" },
+  "observability": { "enabled": true }
+}

@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Study Lab</title>
+  <meta name="description" content="Quiz, flashcards, and teach-back practice generated from your own course material.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/app.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/4.3.0/marked.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.6/purify.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    .top { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 22px; }
+    .top h1 { font-size: clamp(30px, 5vw, 44px); margin: 4px 0 0; }
+    .mat-pick { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .mat-pick select { max-width: 320px; }
+    .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 22px; }
+    .mode { cursor: pointer; text-align: left; border: 1px solid var(--line); padding: 16px; border-radius: 16px; background: var(--panel); transition: all 0.15s; }
+    .mode:hover { border-color: var(--accent); }
+    .mode.on { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); background: var(--panel-solid); }
+    .mode .e { font-size: 26px; }
+    .mode b { display: block; font-size: 16px; margin-top: 4px; }
+    .mode span { font-size: 13px; color: var(--muted); }
+
+    .stage { min-height: 380px; }
+    .center { text-align: center; padding: 40px 10px; }
+    .opts { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin: 16px 0; }
+    .loading { display: grid; place-items: center; gap: 14px; padding: 60px 10px; color: var(--muted); }
+    .loading .spinner { width: 34px; height: 34px; border-width: 3px; }
+
+    /* Quiz */
+    .qhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .qprog { flex: 1; max-width: 260px; }
+    .qtext { font-family: var(--display); font-size: clamp(20px, 3vw, 26px); line-height: 1.3; margin: 6px 0 18px; }
+    .choices { display: grid; gap: 10px; }
+    .choice { display: flex; gap: 12px; align-items: flex-start; text-align: left; padding: 14px 16px; border-radius: 14px; border: 1.5px solid var(--line-strong); background: var(--panel-solid); cursor: pointer; transition: all 0.12s; font-size: 15px; }
+    .choice:hover:not(:disabled) { border-color: var(--accent); transform: translateX(3px); }
+    .choice .k { flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-weight: 700; background: var(--bg); font-size: 13px; }
+    .choice.right { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, var(--panel-solid)); }
+    .choice.right .k { background: var(--ok); color: #fff; }
+    .choice.wrong { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 9%, var(--panel-solid)); }
+    .choice.wrong .k { background: var(--danger); color: #fff; }
+    .choice:disabled { cursor: default; }
+    .explain { margin-top: 16px; padding: 14px 16px; border-radius: 14px; background: var(--accent-soft); animation: pop 0.2s ease; }
+    .score-ring { width: 150px; height: 150px; margin: 0 auto 14px; position: relative; }
+    .score-ring svg { transform: rotate(-90deg); }
+    .score-ring .v { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--display); font-size: 36px; font-weight: 700; }
+    .review { text-align: left; display: grid; gap: 8px; margin-top: 18px; }
+    .review .r { padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel-solid); display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
+
+    /* Flashcards */
+    .deck { perspective: 1400px; max-width: 620px; margin: 0 auto; }
+    .flash { position: relative; height: 300px; cursor: pointer; transform-style: preserve-3d; transition: transform 0.55s cubic-bezier(.2,.8,.2,1); }
+    .flash.flipped { transform: rotateY(180deg); }
+    .face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 22px; padding: 28px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; border: 1px solid var(--line); box-shadow: var(--shadow); overflow-y: auto; }
+    .face.front { background: var(--panel-solid); }
+    .face.front .q { font-family: var(--display); font-size: clamp(20px, 3vw, 26px); }
+    .face.back { background: linear-gradient(150deg, var(--accent), color-mix(in srgb, var(--accent) 55%, var(--accent-2))); color: #fff; transform: rotateY(180deg); font-size: 17px; }
+    .face .tag { position: absolute; top: 14px; left: 18px; font-size: 12px; font-weight: 700; opacity: 0.7; text-transform: uppercase; letter-spacing: 0.1em; }
+    .face .tap { position: absolute; bottom: 12px; font-size: 12px; opacity: 0.55; }
+    .deck-ctrl { display: flex; justify-content: center; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+    .pile { display: flex; justify-content: center; gap: 18px; margin-top: 14px; font-size: 14px; color: var(--muted); }
+
+    /* Teach-back */
+    .tb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .meter { height: 12px; border-radius: 99px; background: var(--line); overflow: hidden; margin: 8px 0 16px; }
+    .meter span { display: block; height: 100%; border-radius: 99px; transition: width 0.8s cubic-bezier(.2,.8,.2,1); }
+    .fb h4 { margin: 14px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; }
+    .fb ul { margin: 0; padding-left: 18px; }
+
+    @media (max-width: 760px) {
+      .modes { grid-template-columns: 1fr; }
+      .mode { display: flex; gap: 12px; align-items: center; padding: 12px 14px; }
+      .mode b { margin-top: 0; }
+      .tb-grid { grid-template-columns: 1fr; }
+      .flash { height: 340px; }
+    }
+  </style>
+</head>
+<body>
+<script src="assets/common.js"></script>
+<script>OH.nav("study")</script>
+
+<main class="wrap">
+  <div class="top">
+    <div class="grow">
+      <div class="eyebrow">Study Lab</div>
+      <h1>Prove you've got it.</h1>
+      <p class="muted" style="margin:6px 0 0">Every question is generated from <i>your</i> material. Miss one? Send it to the tutor in one tap.</p>
+    </div>
+    <div class="mat-pick">
+      <select class="input" id="mat" aria-label="Choose material"></select>
+      <button class="btn" id="add">＋ Add</button>
+    </div>
+  </div>
+
+  <div class="modes" id="modes">
+    <button class="mode on" data-m="quiz"><span class="e">🎯</span><div><b>Practice quiz</b><span>Multiple choice with explanations</span></div></button>
+    <button class="mode" data-m="cards"><span class="e">🃏</span><div><b>Flashcards</b><span>Flip, sort, repeat what you missed</span></div></button>
+    <button class="mode" data-m="teach"><span class="e">🧑‍🏫</span><div><b>Teach it back</b><span>Explain it — get graded like a TA would</span></div></button>
+  </div>
+
+  <div class="card stage" id="stage"></div>
+</main>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const stage = $("#stage");
+  let mode = new URLSearchParams(location.search).get("mode") || "quiz";
+  let material = null;
+
+  /* ---------- material picker ---------- */
+  function renderPicker() {
+    const list = OH.materials.list();
+    material = OH.materials.active();
+    $("#mat").innerHTML = list.length
+      ? list.map((m) => `<option value="${m.id}" ${m.id === material?.id ? "selected" : ""}>${OH.esc(m.title)}</option>`).join("")
+      : `<option>No material yet</option>`;
+    $("#mat").disabled = !list.length;
+  }
+  $("#mat").onchange = (e) => OH.materials.setActive(e.target.value);
+  $("#add").onclick = () => OH.openLoader();
+  window.addEventListener("oh:material", () => { renderPicker(); render(); });
+
+  $("#modes").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-m]");
+    if (!b) return;
+    mode = b.dataset.m;
+    render();
+  });
+
+  function render() {
+    document.querySelectorAll(".mode").forEach((b) => b.classList.toggle("on", b.dataset.m === mode));
+    if (!material) {
+      stage.innerHTML = `<div class="center"><div style="font-size:42px">📚</div><h2>Add something to study</h2><p class="muted">Upload a PDF, paste a link, or paste your notes — the lab builds practice from it.</p><button class="btn primary" onclick="OH.openLoader()">＋ Add material</button></div>`;
+      return;
+    }
+    ({ quiz: quizStart, cards: cardsStart, teach: teachStart })[mode]();
+  }
+
+  const loading = (msg) => (stage.innerHTML = `<div class="loading"><span class="spinner"></span><div>${msg}</div></div>`);
+  const askTutor = (q) => (location.href = "tutor.html?ask=" + encodeURIComponent(q));
+  const fail = (err, retry) => {
+    stage.innerHTML = `<div class="center"><div style="font-size:38px">😵</div><h3>That didn't work</h3><p class="muted">${OH.esc(err.message || err)}</p><button class="btn primary" id="retry">Try again</button></div>`;
+    $("#retry").onclick = retry;
+  };
+
+  /* =================== QUIZ =================== */
+  let quiz = null;
+  function quizStart() {
+    const saved = OH.store.get("quiz." + material.id, null);
+    stage.innerHTML = `
+      <div class="center">
+        <div style="font-size:42px">🎯</div>
+        <h2>Practice quiz</h2>
+        <p class="muted">From <b>${OH.esc(material.title)}</b></p>
+        <div class="opts" id="q-count">${[5, 8, 12].map((n) => `<button class="chip ${n === 8 ? "on" : ""}" data-n="${n}">${n} questions</button>`).join("")}</div>
+        <div class="opts" id="q-diff">${["easier", "mixed", "harder"].map((d) => `<button class="chip ${d === "mixed" ? "on" : ""}" data-d="${d}">${d}</button>`).join("")}</div>
+        <input class="input" id="q-focus" placeholder="Optional: focus on a topic (e.g. 'primary keys')" style="max-width:420px;margin:6px auto 18px;display:block">
+        <div class="row" style="justify-content:center">
+          <button class="btn primary" id="q-go">Generate quiz</button>
+          ${saved ? `<button class="btn" id="q-again">Retake last quiz</button>` : ""}
+        </div>
+      </div>`;
+    let n = 8, d = "mixed";
+    $("#q-count").onclick = (e) => { const b = e.target.closest("[data-n]"); if (!b) return; n = +b.dataset.n; $("#q-count").querySelectorAll(".chip").forEach((c) => c.classList.toggle("on", c === b)); };
+    $("#q-diff").onclick = (e) => { const b = e.target.closest("[data-d]"); if (!b) return; d = b.dataset.d; $("#q-diff").querySelectorAll(".chip").forEach((c) => c.classList.toggle("on", c === b)); };
+    $("#q-go").onclick = async () => {
+      const focus = $("#q-focus").value.trim();
+      loading("Writing questions from your material…");
+      try {
+        const r = await OH.generate("quiz", material, { count: n, difficulty: d, focus });
+        const qs = (r.questions || []).filter((q) => q && q.q && Array.isArray(q.choices) && q.choices.length >= 2 && Number.isInteger(+q.answer) && +q.answer < q.choices.length);
+        if (!qs.length) throw new Error("No usable questions came back.");
+        OH.store.set("quiz." + material.id, qs);
+        quizRun(qs);
+      } catch (err) { fail(err, quizStart); }
+    };
+    if (saved) $("#q-again").onclick = () => quizRun(saved);
+  }
+
+  function quizRun(questions) {
+    quiz = { questions: shuffle(questions.map((q) => shuffleChoices(q))), i: 0, picks: [] };
+    quizShow();
+  }
+
+  function quizShow() {
+    const { questions, i } = quiz;
+    const q = questions[i];
+    stage.innerHTML = `
+      <div class="qhead">
+        <span class="badge">Question ${i + 1} / ${questions.length}</span>
+        <div class="progress qprog"><span style="width:${(i / questions.length) * 100}%"></span></div>
+        <span class="faint" style="font-size:13px">${OH.esc(q.concept || "")}</span>
+      </div>
+      <div class="qtext">${OH.esc(q.q)}</div>
+      <div class="choices">${q.choices.map((c, j) => `<button class="choice" data-j="${j}"><span class="k">${"ABCD"[j] || j + 1}</span><span>${OH.esc(c)}</span></button>`).join("")}</div>
+      <div id="after"></div>`;
+    stage.querySelector(".choices").onclick = (e) => {
+      const b = e.target.closest(".choice");
+      if (!b || b.disabled) return;
+      const j = +b.dataset.j;
+      const right = j === +q.answer;
+      quiz.picks[i] = j;
+      stage.querySelectorAll(".choice").forEach((c, k) => {
+        c.disabled = true;
+        if (k === +q.answer) c.classList.add("right");
+        else if (k === j) c.classList.add("wrong");
+      });
+      $("#after").innerHTML = `
+        <div class="explain"><b>${right ? "✅ Correct!" : "❌ Not quite."}</b><div class="md" style="margin-top:4px">${OH.md(q.explain || "")}</div></div>
+        <div class="row" style="justify-content:space-between;margin-top:14px">
+          ${right ? "<span></span>" : `<button class="btn" id="why">✦ Ask the tutor why</button>`}
+          <button class="btn primary" id="next">${i + 1 < questions.length ? "Next →" : "See results"}</button>
+        </div>`;
+      if (!right) $("#why").onclick = () => askTutor(`I got this quiz question wrong:\n\n"${q.q}"\n\nI picked: "${q.choices[j]}". The right answer is: "${q.choices[q.answer]}". Help me understand why, and why my answer was tempting but wrong.`);
+      $("#next").onclick = () => { quiz.i++; quiz.i < questions.length ? quizShow() : quizDone(); };
+      $("#next").focus();
+    };
+  }
+
+  function quizDone() {
+    const { questions, picks } = quiz;
+    const right = questions.filter((q, i) => picks[i] === +q.answer).length;
+    const pct = Math.round((right / questions.length) * 100);
+    OH.stats.bump((s) => s.quizzes.push({ at: Date.now(), material: material.title, right, total: questions.length, pct }));
+    const C = 2 * Math.PI * 64;
+    const color = pct >= 80 ? "var(--ok)" : pct >= 60 ? "var(--warn)" : "var(--danger)";
+    const missed = questions.map((q, i) => ({ q, i })).filter(({ q, i }) => picks[i] !== +q.answer);
+    stage.innerHTML = `
+      <div class="center" style="padding-top:20px">
+        <div class="score-ring">
+          <svg width="150" height="150" viewBox="0 0 150 150"><circle cx="75" cy="75" r="64" fill="none" stroke="var(--line)" stroke-width="12"/>
+          <circle cx="75" cy="75" r="64" fill="none" stroke="${color}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C}" id="ring"/></svg>
+          <div class="v">${pct}%</div>
+        </div>
+        <h2>${pct >= 90 ? "You've got this 🔥" : pct >= 70 ? "Solid — a few gaps left" : pct >= 50 ? "Getting there" : "Good thing you practiced first"}</h2>
+        <p class="muted">${right} of ${questions.length} correct</p>
+        ${missed.length ? `<div class="review">${missed.map(({ q }) => `<div class="r"><span>❌</span><div class="grow"><b>${OH.esc(q.q)}</b><div class="muted">Answer: ${OH.esc(q.choices[q.answer])}</div></div></div>`).join("")}</div>` : ""}
+        <div class="row" style="justify-content:center;margin-top:20px">
+          ${missed.length ? `<button class="btn primary" id="review-missed">✦ Review my misses with the tutor</button>` : ""}
+          <button class="btn" id="retake">Retake</button>
+          <button class="btn" id="newq">New quiz</button>
+        </div>
+      </div>`;
+    requestAnimationFrame(() => setTimeout(() => ($("#ring").style.cssText = `transition:stroke-dashoffset 1s cubic-bezier(.2,.8,.2,1);stroke-dashoffset:${C * (1 - pct / 100)}`), 50));
+    if (missed.length) $("#review-missed").onclick = () => askTutor(`I just took a practice quiz and missed these. Walk me through the ideas behind them one at a time, checking my understanding as we go:\n\n${missed.map(({ q }) => `- ${q.q} (answer: ${q.choices[q.answer]})`).join("\n")}`);
+    $("#retake").onclick = () => quizRun(questions);
+    $("#newq").onclick = quizStart;
+  }
+
+  /* =================== FLASHCARDS =================== */
+  function cardsStart() {
+    const saved = OH.store.get("cards." + material.id, null);
+    if (saved && saved.length) return cardsRun(saved);
+    stage.innerHTML = `
+      <div class="center">
+        <div style="font-size:42px">🃏</div>
+        <h2>Flashcards</h2>
+        <p class="muted">A deck built from <b>${OH.esc(material.title)}</b>. Flip, then sort into “Got it” or “Again”.</p>
+        <input class="input" id="c-focus" placeholder="Optional: focus on a topic" style="max-width:420px;margin:14px auto 18px;display:block">
+        <button class="btn primary" id="c-go">Build my deck</button>
+      </div>`;
+    $("#c-go").onclick = async () => {
+      const focus = $("#c-focus").value.trim();
+      loading("Building your deck…");
+      try {
+        const r = await OH.generate("cards", material, { count: 14, focus });
+        const cards = (r.cards || []).filter((c) => c && c.front && c.back);
+        if (!cards.length) throw new Error("No cards came back.");
+        OH.store.set("cards." + material.id, cards);
+        cardsRun(cards);
+      } catch (err) { fail(err, cardsStart); }
+    };
+  }
+
+  function cardsRun(all) {
+    let queue = shuffle([...all]);
+    let known = 0, again = 0, round = 1;
+    const missed = [];
+    const show = () => {
+      if (!queue.length) {
+        if (missed.length) {
+          stage.innerHTML = `<div class="center"><div style="font-size:42px">🔁</div><h2>Round ${round} done</h2><p class="muted">${known} got · ${missed.length} to repeat</p>
+            <div class="row" style="justify-content:center"><button class="btn primary" id="again">Repeat the ${missed.length} I missed</button><button class="btn" id="tut">✦ Have the tutor teach them</button></div></div>`;
+          $("#again").onclick = () => { queue = shuffle(missed.splice(0)); round++; show(); };
+          $("#tut").onclick = () => askTutor(`I keep missing these flashcards. Teach me each one with an example and a memory trick:\n\n${missed.map((c) => `- ${c.front}`).join("\n")}`);
+        } else {
+          stage.innerHTML = `<div class="center"><div style="font-size:48px">🏆</div><h2>Deck cleared!</h2><p class="muted">All ${all.length} cards in ${round} round${round > 1 ? "s" : ""}.</p>
+            <div class="row" style="justify-content:center"><button class="btn primary" id="restart">Shuffle &amp; go again</button><button class="btn" id="newdeck">Build a new deck</button></div></div>`;
+          $("#restart").onclick = () => cardsRun(all);
+          $("#newdeck").onclick = () => { OH.store.set("cards." + material.id, null); cardsStart(); };
+        }
+        return;
+      }
+      const c = queue[0];
+      stage.innerHTML = `
+        <div class="deck">
+          <div class="flash" id="flash" tabindex="0" role="button" aria-label="Flip card">
+            <div class="face front"><span class="tag">${OH.esc(c.concept || "Card")}</span><div class="q">${OH.esc(c.front)}</div><span class="tap">tap or press space to flip</span></div>
+            <div class="face back"><span class="tag">Answer</span><div class="md">${OH.md(c.back)}</div></div>
+          </div>
+          <div class="deck-ctrl">
+            <button class="btn" id="b-again">🔁 Again</button>
+            <button class="btn" id="b-flip">Flip</button>
+            <button class="btn primary" id="b-got">✓ Got it</button>
+          </div>
+          <div class="pile"><span>📚 ${queue.length} left</span><span>✓ ${known}</span><span>🔁 ${missed.length}</span><span>Round ${round}</span></div>
+          <div class="row" style="justify-content:center;margin-top:10px"><button class="btn ghost sm" id="b-new">Build a new deck</button></div>
+        </div>`;
+      const flash = $("#flash");
+      const flip = () => flash.classList.toggle("flipped");
+      flash.onclick = flip;
+      $("#b-flip").onclick = flip;
+      $("#b-got").onclick = () => { queue.shift(); known++; OH.stats.bump((s) => { s.cards.seen++; s.cards.known++; }); show(); };
+      $("#b-again").onclick = () => { missed.push(queue.shift()); again++; OH.stats.bump((s) => s.cards.seen++); show(); };
+      $("#b-new").onclick = () => { OH.store.set("cards." + material.id, null); cardsStart(); };
+      flash.focus();
+    };
+    show();
+  }
+  document.addEventListener("keydown", (e) => {
+    if (mode !== "cards" || !$("#flash") || e.target.matches("input,textarea,select")) return;
+    if (e.code === "Space") { e.preventDefault(); $("#flash").classList.toggle("flipped"); }
+    if (e.key === "ArrowRight") $("#b-got")?.click();
+    if (e.key === "ArrowLeft") $("#b-again")?.click();
+  });
+
+  /* =================== TEACH IT BACK =================== */
+  async function teachStart() {
+    const concepts = material.concepts || [];
+    stage.innerHTML = `
+      <div class="tb-grid">
+        <div>
+          <h2 style="font-size:24px">🧑‍🏫 Teach it back</h2>
+          <p class="muted">The fastest way to find out if you really understand something: explain it like you're teaching a friend. Then get feedback like a TA would give.</p>
+          <label class="faint" style="font-size:13px;font-weight:600">Concept</label>
+          <input class="input" id="t-concept" list="t-list" placeholder="e.g. Third normal form" style="margin:4px 0 10px">
+          <datalist id="t-list">${concepts.map((c) => `<option value="${OH.esc(c.name)}">`).join("")}</datalist>
+          ${concepts.length ? `<div class="concepts row" style="gap:6px;margin-bottom:12px">${concepts.slice(0, 8).map((c) => `<button class="chip" data-c="${OH.esc(c.name)}">${OH.esc(c.name)}</button>`).join("")}</div>` : ""}
+          <label class="faint" style="font-size:13px;font-weight:600">Your explanation</label>
+          <textarea class="input" id="t-text" placeholder="Explain it in your own words. Don't look at your notes!" style="min-height:190px;margin-top:4px"></textarea>
+          <div class="row" style="margin-top:12px;justify-content:space-between"><span class="faint" id="t-wc" style="font-size:13px">0 words</span><button class="btn primary" id="t-go">Grade my explanation</button></div>
+        </div>
+        <div id="t-out" class="card" style="background:var(--bg);box-shadow:none">
+          <div class="center" style="padding:30px 0"><div style="font-size:40px">📝</div><p class="muted">Your feedback will show up here: what you nailed, what you missed, and a model explanation.</p></div>
+        </div>
+      </div>`;
+    stage.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { $("#t-concept").value = b.dataset.c; $("#t-text").focus(); }));
+    $("#t-text").oninput = () => ($("#t-wc").textContent = OH.words($("#t-text").value) + " words");
+    $("#t-go").onclick = async () => {
+      const concept = $("#t-concept").value.trim();
+      const explanation = $("#t-text").value.trim();
+      if (!concept) return OH.toast("Pick a concept first", true);
+      if (OH.words(explanation) < 15) return OH.toast("Write at least a few sentences", true);
+      const out = $("#t-out");
+      out.innerHTML = `<div class="loading"><span class="spinner"></span><div>Reading your explanation…</div></div>`;
+      $("#t-go").disabled = true;
+      try {
+        const r = await OH.generate("grade", material, { concept, explanation });
+        const sc = Math.max(0, Math.min(100, Math.round(+r.score || 0)));
+        OH.stats.bump((s) => s.teachbacks.push({ at: Date.now(), material: material.title, concept, score: sc }));
+        const color = sc >= 80 ? "var(--ok)" : sc >= 60 ? "var(--warn)" : "var(--danger)";
+        const list = (arr) => (arr && arr.length ? `<ul>${arr.map((x) => `<li>${OH.esc(x)}</li>`).join("")}</ul>` : `<p class="faint">—</p>`);
+        out.innerHTML = `
+          <div class="fb">
+            <div class="row" style="justify-content:space-between"><b style="font-size:18px">${OH.esc(concept)}</b><span style="font-family:var(--display);font-size:30px;font-weight:700;color:${color}">${sc}</span></div>
+            <div class="meter"><span id="meter" style="width:0;background:${color}"></span></div>
+            <p style="margin:0">${OH.esc(r.verdict || "")}</p>
+            <h4 style="color:var(--ok)">✓ What you got right</h4>${list(r.got_right)}
+            <h4 style="color:var(--warn)">＋ What's missing</h4>${list(r.missing)}
+            ${r.misconceptions?.length ? `<h4 style="color:var(--danger)">⚠ Misconceptions</h4>${list(r.misconceptions)}` : ""}
+            <h4>💡 A model explanation</h4><div class="md">${OH.md(r.better_explanation || "")}</div>
+            <div class="row" style="margin-top:16px"><button class="btn" id="t-tutor">✦ Work on the gaps with the tutor</button></div>
+          </div>`;
+        setTimeout(() => ($("#meter").style.width = sc + "%"), 50);
+        $("#t-tutor").onclick = () => askTutor(`I tried explaining "${concept}" and got ${sc}/100. Here's what I wrote:\n\n"${explanation}"\n\nHelp me fill in what I'm missing${r.misconceptions?.length ? " and fix my misconceptions" : ""}.`);
+      } catch (err) {
+        out.innerHTML = `<p class="muted">⚠️ ${OH.esc(err.message || err)}</p>`;
+      } finally { $("#t-go").disabled = false; }
+    };
+  }
+
+  /* ---------- utils ---------- */
+  function shuffle(a) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+  function shuffleChoices(q) {
+    const order = shuffle(q.choices.map((_, i) => i));
+    return { ...q, choices: order.map((i) => q.choices[i]), answer: order.indexOf(+q.answer) };
+  }
+
+  renderPicker();
+  render();
+})();
+</script>
+</body>
+</html>

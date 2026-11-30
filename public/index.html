@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Office Hours</title>
+  <meta name="description" content="An AI tutor that reads your course material and teaches it to you, plus a study lab to prove you learned it.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/app.css">
+  <style>
+    .problem { border: 1px solid var(--line-strong); position: relative; overflow: hidden; }
+    .problem::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 5px; background: linear-gradient(var(--accent), var(--accent-2)); }
+    .problem dl { margin: 14px 0 0; display: grid; gap: 14px; }
+    .problem dt { font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+    .problem dd { margin: 2px 0 0; font-size: 17px; }
+    .todo { background: color-mix(in srgb, var(--warn) 16%, transparent); border-radius: 6px; padding: 1px 6px; color: var(--text); }
+
+    .hero { text-align: center; padding: 64px 0 32px; }
+    .hero h1 { font-size: clamp(34px, 6vw, 60px); margin-bottom: 14px; }
+    .hero h1 em { font-style: italic; background: linear-gradient(120deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .hero p { font-size: 18px; max-width: 620px; margin: 0 auto 26px; }
+
+    .flow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 10px 0 48px; }
+    .flow .step { text-align: center; padding: 16px 10px; }
+    .flow .step .n { font-size: 26px; }
+    .flow .step b { display: block; margin-top: 4px; }
+    .flow .step span { font-size: 13px; }
+
+    .tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+    .tool { display: flex; flex-direction: column; gap: 10px; text-decoration: none; color: var(--text); transition: transform 0.15s, border-color 0.15s; }
+    .tool:hover { transform: translateY(-3px); border-color: var(--accent); }
+    .tool .ico { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; font-size: 26px; background: var(--accent-soft); }
+    .tool h3 { margin: 4px 0 0; font-size: 22px; }
+    .tool ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
+    .tool .why { border-top: 1px solid var(--line); padding-top: 10px; font-size: 14px; }
+    .tool .go { margin-top: auto; font-weight: 700; color: var(--accent); }
+
+    section { margin-top: 56px; }
+    .section-head { margin-bottom: 18px; }
+    .section-head h2 { font-size: clamp(26px, 4vw, 34px); }
+
+    .worked dl { display: grid; gap: 18px; margin: 0; }
+    .worked dt { font-weight: 700; }
+    .worked dd { margin: 4px 0 0; color: var(--muted); }
+    footer { text-align: center; margin-top: 64px; font-size: 13px; }
+    @media (max-width: 760px) { .flow { grid-template-columns: repeat(2, 1fr); } .flow .step:last-child { grid-column: span 2; } }
+  </style>
+</head>
+<body>
+<script src="assets/common.js"></script>
+<script>OH.nav("home")</script>
+
+<main class="wrap">
+
+  <!-- ===================== THE PROBLEM (your words, word for word) ===================== -->
+  <!-- ✏️ EDIT THIS: Step 1 says these three lines must be written by you, without AI.
+       Replace every highlighted [ ... ] with your own words and evidence, then delete the highlight spans. -->
+  <section class="card problem" style="margin-top:0" id="problem">
+    <div class="eyebrow">The problem</div>
+    <dl>
+      <div>
+        <dt>The problem:</dt>
+        <dd>It is hard to find someone to study with, and I don't want to have to email my teachers with simple questions/concepts that I just don't understand. <span class="todo">[Name the class / concept here]</span></dd>
+      </div>
+      <div>
+        <dt>How I know it's real:</dt>
+        <dd><span class="todo">[Your evidence: e.g. a quiz grade, how many hours you lost stuck on one concept, how many times you didn't ask a question you needed answered]</span></dd>
+      </div>
+      <div>
+        <dt>What "fixed" looks like:</dt>
+        <dd><span class="todo">[How you'll know it worked: e.g. I can get unstuck without emailing anyone, and my quiz score on ___ goes from ___ to ___]</span></dd>
+      </div>
+    </dl>
+  </section>
+
+  <!-- ===================== HERO ===================== -->
+  <div class="hero">
+    <span class="badge" id="ai-badge"><span class="dot"></span> Checking AI…</span>
+    <h1 style="margin-top:16px">Office hours, <em>any hour.</em></h1>
+    <p class="muted">Drop in your lecture PDF or a link. A patient AI teacher reads it, summarizes it, and talks you through every part you're stuck on — no email, no waiting, no question too simple.</p>
+    <div class="row" style="justify-content:center">
+      <a class="btn primary" href="tutor.html">✦ Start a session</a>
+      <a class="btn" href="study.html">🧪 Open the Study Lab</a>
+    </div>
+  </div>
+
+  <div class="flow">
+    <div class="card step"><div class="n">📄</div><b>Upload</b><span class="muted">PDF, link, or notes</span></div>
+    <div class="card step"><div class="n">🧭</div><b>Summary</b><span class="muted">key ideas &amp; map</span></div>
+    <div class="card step"><div class="n">💬</div><b>Talk it through</b><span class="muted">ask anything</span></div>
+    <div class="card step"><div class="n">🎯</div><b>Prove it</b><span class="muted">quiz, cards, teach-back</span></div>
+    <div class="card step"><div class="n">📈</div><b>Track</b><span class="muted">see what stuck</span></div>
+  </div>
+
+  <!-- ===================== MY TOOLS ===================== -->
+  <section id="tools">
+    <div class="section-head">
+      <div class="eyebrow">My tools</div>
+      <h2>What I built to fix it</h2>
+    </div>
+    <div class="tools">
+      <a class="card tool" href="tutor.html">
+        <div class="ico">✦</div>
+        <h3>AI Tutor — Office Hours</h3>
+        <ul>
+          <li>Upload a PDF, paste a link, or paste notes</li>
+          <li>Instant summary + key-concept map</li>
+          <li>Chat with a teacher who only uses <i>your</i> material</li>
+          <li>5 teaching styles: Professor, Socratic, Coach, Explain-simply, Exam-prep</li>
+          <li>Voice: talk to it and have it read answers aloud</li>
+          <li>"Still confused" button logs concepts to review</li>
+        </ul>
+        <div class="why"><b>Why it should help:</b> <span class="muted">it replaces the study partner / professor email for the "simple" questions I'd otherwise never ask.</span></div>
+        <div class="go">Open the tutor →</div>
+      </a>
+      <a class="card tool" href="talk.html">
+        <div class="ico">🎙</div>
+        <h3>Conversation: just talk</h3>
+        <ul>
+          <li>Hands-free voice chat. Talk, it listens, it answers out loud</li>
+          <li>4 natural voices: Thalia, Apollo, Pandora (British), Hyperion (Australian)</li>
+          <li>Interrupt any time, like a real conversation</li>
+          <li>Uses your material, or just talk about anything</li>
+        </ul>
+        <div class="why"><b>Why it should help:</b> <span class="muted">sometimes I just need to talk it through out loud, like I would with a study partner or in office hours.</span></div>
+        <div class="go">Start talking →</div>
+      </a>
+      <a class="card tool" href="study.html">
+        <div class="ico">🧪</div>
+        <h3>Study Lab</h3>
+        <ul>
+          <li>Practice quiz with explanations for every answer</li>
+          <li>Flip-card deck with "got it / again" sorting</li>
+          <li>Teach-back: explain a concept in your words and get graded</li>
+          <li>Wrong answers jump straight into the tutor</li>
+        </ul>
+        <div class="why"><b>Why it should help:</b> <span class="muted">talking about it isn't the same as knowing it — this checks whether I can actually answer on my own.</span></div>
+        <div class="go">Open the lab →</div>
+      </a>
+      <a class="card tool" href="progress.html">
+        <div class="ico">📈</div>
+        <h3>Progress</h3>
+        <ul>
+          <li>Quiz scores over time</li>
+          <li>Questions asked instead of emailed</li>
+          <li>Confusion list: what's still unclear vs. resolved</li>
+        </ul>
+        <div class="why"><b>Why it should help:</b> <span class="muted">it's the evidence for whether this actually fixed my problem.</span></div>
+        <div class="go">See progress →</div>
+      </a>
+    </div>
+  </section>
+
+  <!-- ===================== DID IT WORK? (your words) ===================== -->
+  <!-- ✏️ EDIT THIS: fill in after you've studied with it for real and a classmate has tested it. -->
+  <section id="did-it-work">
+    <div class="section-head">
+      <div class="eyebrow">Did it work?</div>
+      <h2>Honest results</h2>
+    </div>
+    <div class="card worked">
+      <dl>
+        <div>
+          <dt>How I used it:</dt>
+          <dd><span class="todo">[Which class material you uploaded, how many sessions, what you asked]</span></dd>
+        </div>
+        <div>
+          <dt>Did it fix the problem? How do I know:</dt>
+          <dd><span class="todo">[Compare against your "fixed" line — numbers from the Progress page, a grade, time saved. Be honest if it only partly worked.]</span></dd>
+        </div>
+        <div>
+          <dt>Tested by (classmate's first name), and what I changed:</dt>
+          <dd><span class="todo">[Name] — [what they said / where they got stuck] → [the change you made]</span></dd>
+        </div>
+        <div>
+          <dt>What I decided vs what AI built:</dt>
+          <dd><span class="todo">[You: the problem, the evidence, which tools, the features you asked for, checking accuracy against class notes. AI (Claude Code): wrote the HTML/CSS/JavaScript and the Cloudflare Worker; the tutor's answers come from an AI model.]</span></dd>
+        </div>
+      </dl>
+    </div>
+  </section>
+
+  <footer class="faint">BMIS 235 · HTML 4 · Built with Claude Code, hosted on Cloudflare</footer>
+</main>
+
+<script>
+  OH.status().then((s) => {
+    const b = document.getElementById("ai-badge");
+    const label = { claude: "Tutor online · Claude", "workers-ai": "Tutor online · Cloudflare AI", none: "AI not connected yet", offline: "Preview mode (no server)", preview: "Local preview · sample AI answers" }[s.provider] || "Tutor online";
+    b.innerHTML = `<span class="dot"></span> ${label}`;
+    b.classList.add(s.provider === "claude" || s.provider === "workers-ai" ? "ok" : "warn");
+  });
+</script>
+</body>
+</html>

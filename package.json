@@ -1,0 +1,15 @@
+{
+  "name": "bmis235-html-4",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.15.0"
+  },
+  "devDependencies": {
+    "wrangler": "4.169.1"
+  }
+}

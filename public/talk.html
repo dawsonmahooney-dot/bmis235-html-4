@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Talk to Your Tutor</title>
+  <meta name="description" content="A hands-free voice conversation with your AI tutor about your course material.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/app.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    body { min-height: 100dvh; display: flex; flex-direction: column; }
+    .stage { flex: 1; display: grid; grid-template-columns: 1fr 340px; gap: 0; min-height: 0; }
+    .main { display: flex; flex-direction: column; align-items: center; padding: 22px 16px 28px; min-width: 0; }
+    .ctx { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+    .ctx select { width: auto; max-width: 260px; padding: 7px 12px; border-radius: 999px; font-size: 13.5px; font-weight: 500; }
+
+    /* ---------- Orb ---------- */
+    .orb-wrap { position: relative; width: min(340px, 74vw); aspect-ratio: 1; margin: clamp(18px, 5vh, 44px) 0 10px; display: grid; place-items: center; cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; }
+    .orb-wrap:focus-visible { outline: none; }
+    .orb-wrap:focus-visible .orb { box-shadow: 0 0 0 6px var(--accent-soft); }
+    .halo { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, var(--c1) 0%, transparent 65%); opacity: 0.35; filter: blur(30px); transform: scale(calc(1 + var(--lvl, 0) * 0.35)); transition: transform 0.08s linear; }
+    .ring { position: absolute; inset: 6%; border-radius: 50%; border: 2px solid var(--c1); opacity: 0; }
+    .listening .ring { animation: ripple 1.8s ease-out infinite; }
+    .listening .ring.r2 { animation-delay: 0.6s; }
+    .listening .ring.r3 { animation-delay: 1.2s; }
+    @keyframes ripple { 0% { transform: scale(0.8); opacity: 0.6; } 100% { transform: scale(1.25); opacity: 0; } }
+    .orb { position: relative; width: 62%; aspect-ratio: 1; border-radius: 50%; overflow: hidden; transform: scale(calc(1 + var(--lvl, 0) * 0.16)); transition: transform 0.08s linear, box-shadow 0.3s; box-shadow: 0 30px 80px -24px var(--c1), inset 0 0 40px rgba(255,255,255,0.25); background: var(--c1); }
+    .blob { position: absolute; width: 90%; height: 90%; border-radius: 45% 55% 60% 40% / 50% 45% 55% 50%; mix-blend-mode: screen; filter: blur(14px); opacity: 0.9; }
+    .b1 { background: var(--c2); top: -20%; left: -15%; animation: spin1 9s linear infinite; }
+    .b2 { background: var(--c3); bottom: -25%; right: -20%; animation: spin2 11s linear infinite; }
+    .b3 { background: #fff; width: 40%; height: 40%; top: 12%; left: 18%; opacity: 0.35; filter: blur(18px); animation: spin1 7s linear infinite reverse; }
+    .thinking .b1 { animation-duration: 2.2s; }
+    .thinking .b2 { animation-duration: 2.8s; }
+    @keyframes spin1 { to { transform: rotate(360deg) translateX(6%); } }
+    @keyframes spin2 { to { transform: rotate(-360deg) translateY(6%); } }
+    .idle .orb { animation: breathe 5s ease-in-out infinite; }
+    @keyframes breathe { 50% { transform: scale(1.04); } }
+    .orb-icon { position: absolute; inset: 0; display: grid; place-items: center; font-size: 34px; color: #fff; text-shadow: 0 2px 12px rgba(0,0,0,0.3); pointer-events: none; transition: opacity 0.2s; }
+    .speaking .orb-icon, .thinking .orb-icon { opacity: 0; }
+
+    .main[data-state="idle"] { --c1: #6d4aff; --c2: #ff8a3d; --c3: #3bc9db; }
+    .main[data-state="listening"] { --c1: #12b886; --c2: #63e6be; --c3: #4dabf7; }
+    .main[data-state="thinking"] { --c1: #845ef7; --c2: #f06595; --c3: #ffd43b; }
+    .main[data-state="speaking"] { --c1: #6d4aff; --c2: #ff8a3d; --c3: #f783ac; }
+
+    .status { font-family: var(--display); font-size: clamp(22px, 3.4vw, 30px); font-weight: 600; text-align: center; min-height: 1.3em; }
+    .caption { max-width: 640px; text-align: center; color: var(--muted); font-size: clamp(16px, 2.2vw, 19px); line-height: 1.5; min-height: 3em; margin: 8px 0 18px; padding: 0 8px; }
+    .caption .you { color: var(--text); }
+    .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center; }
+    .talk-btn { padding: 14px 28px; font-size: 16px; border-radius: 999px; }
+    .switch { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); cursor: pointer; padding: 8px 12px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--panel-solid); }
+    .switch input { accent-color: var(--accent); width: 16px; height: 16px; }
+    .kbd { font-family: var(--mono, monospace); font-size: 12px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 6px; padding: 0 6px; }
+
+    /* ---------- Voices ---------- */
+    .voices { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; width: min(760px, 100%); margin-top: 26px; }
+    .voice { position: relative; text-align: left; border: 1.5px solid var(--line); background: var(--panel); border-radius: 16px; padding: 12px 12px 10px; cursor: pointer; transition: all 0.15s; }
+    .voice:hover { border-color: var(--accent); transform: translateY(-2px); }
+    .voice.on { border-color: var(--accent); background: var(--panel-solid); box-shadow: 0 0 0 4px var(--accent-soft); }
+    .voice .e { font-size: 22px; }
+    .voice b { display: block; font-size: 15px; margin-top: 2px; }
+    .voice span { display: block; font-size: 12px; color: var(--muted); line-height: 1.35; }
+    .voice .play { position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line-strong); background: var(--panel-solid); cursor: pointer; font-size: 11px; display: grid; place-items: center; }
+    .voice .play:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+    /* ---------- Transcript ---------- */
+    .log { border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; background: color-mix(in srgb, var(--bg) 60%, transparent); }
+    .log-head { display: flex; align-items: center; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+    .log-head b { flex: 1; font-family: var(--display); font-size: 17px; }
+    .turns { flex: 1; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; max-height: calc(100dvh - 130px); }
+    .turn { font-size: 14px; line-height: 1.5; padding: 9px 12px; border-radius: 14px; max-width: 92%; animation: pop 0.2s ease; }
+    .turn.me { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
+    .turn.ai { align-self: flex-start; background: var(--panel-solid); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+    .turn.ai button { border: none; background: none; cursor: pointer; font-size: 12px; color: var(--muted); padding: 2px 0 0; }
+    .empty { color: var(--faint); font-size: 13.5px; text-align: center; padding: 24px 8px; }
+    .note { font-size: 12.5px; color: var(--faint); text-align: center; margin-top: 14px; max-width: 560px; }
+
+    @media (max-width: 960px) {
+      .stage { grid-template-columns: 1fr; }
+      .log { border-left: none; border-top: 1px solid var(--line); }
+      .turns { max-height: 50vh; }
+      .voices { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+<script src="assets/common.js"></script>
+<script src="assets/voice.js"></script>
+<script>OH.nav("talk")</script>
+
+<div class="stage">
+  <section class="main" id="main" data-state="idle">
+    <div class="ctx">
+      <select class="input" id="mat" aria-label="What we're talking about"></select>
+      <select class="input" id="style" aria-label="Teaching style">
+        <option value="professor">🎓 Professor</option>
+        <option value="socratic">🤔 Socratic</option>
+        <option value="coach">💪 Study coach</option>
+        <option value="eli5">🧸 Explain simply</option>
+        <option value="exam">🎯 Exam prep</option>
+      </select>
+      <button class="btn sm" id="add">＋ Material</button>
+    </div>
+
+    <div class="orb-wrap idle" id="orb" role="button" tabindex="0" aria-label="Tap to talk">
+      <div class="halo"></div>
+      <div class="ring"></div><div class="ring r2"></div><div class="ring r3"></div>
+      <div class="orb"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
+      <div class="orb-icon" id="orb-icon">🎙</div>
+    </div>
+
+    <div class="status" id="status">Tap the orb and start talking</div>
+    <div class="caption" id="caption">Ask about your material, or anything you're stuck on. I'll answer out loud.</div>
+
+    <div class="controls">
+      <button class="btn primary talk-btn" id="talk">🎙 Start talking</button>
+      <label class="switch" title="After I finish speaking, I'll listen for your reply automatically"><input type="checkbox" id="hands"> Hands-free</label>
+      <span class="faint" style="font-size:13px">or press <span class="kbd">Space</span></span>
+    </div>
+
+    <div class="voices" id="voices"></div>
+    <div class="note" id="note">Voices are natural AI speech generated on the server. Works best in Chrome, Edge, or Safari. Allow the microphone when asked.</div>
+  </section>
+
+  <aside class="log">
+    <div class="log-head"><b>Transcript</b><button class="btn ghost sm" id="clear" title="Clear this conversation">Clear</button></div>
+    <div class="turns" id="turns"></div>
+  </aside>
+</div>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const main = $("#main"), orb = $("#orb");
+  let state = "idle";
+  let material = null;
+  let history = [];
+  let handle = null;       // active listener
+  let controller = null;   // active chat request
+  let speech = null;       // active voice stream
+  let turnId = 0;
+  let handsFree = OH.store.get("handsFree", true);
+  $("#hands").checked = handsFree;
+  $("#hands").onchange = (e) => { handsFree = e.target.checked; OH.store.set("handsFree", handsFree); };
+  $("#style").value = OH.store.get("persona", "professor");
+  $("#style").onchange = (e) => OH.store.set("persona", e.target.value);
+
+  /* ---------- material ---------- */
+  const key = () => "chat." + (material ? material.id : "general");
+  function loadMaterial() {
+    const list = OH.materials.list();
+    material = OH.store.get("talkGeneral", false) ? null : OH.materials.active();
+    $("#mat").innerHTML = `<option value="">💬 Just talk (no material)</option>` +
+      list.map((m) => `<option value="${m.id}" ${m.id === material?.id ? "selected" : ""}>📄 ${OH.esc(m.title)}</option>`).join("");
+    history = OH.store.get(key(), []) || [];
+    renderTurns();
+  }
+  $("#mat").onchange = (e) => {
+    stopAll();
+    if (e.target.value) { OH.store.set("talkGeneral", false); OH.materials.setActive(e.target.value); }
+    else { OH.store.set("talkGeneral", true); loadMaterial(); }
+  };
+  $("#add").onclick = async () => { const m = await OH.openLoader(); if (m) OH.store.set("talkGeneral", false); };
+  window.addEventListener("oh:material", loadMaterial);
+
+  /* ---------- transcript ---------- */
+  function renderTurns() {
+    const shown = history.filter((m) => !m.hidden && (m.role === "user" || m.role === "assistant") && m.content);
+    $("#turns").innerHTML = shown.length
+      ? shown.map((m, i) => m.role === "user"
+          ? `<div class="turn me">${OH.esc(m.content)}</div>`
+          : `<div class="turn ai">${OH.esc(OH.voice.clean(m.content))}<br><button data-say="${history.indexOf(m)}">🔊 Replay</button></div>`).join("")
+      : `<div class="empty">Your conversation shows up here as you talk.${material ? " It's shared with the AI Tutor page for this material." : ""}</div>`;
+    const t = $("#turns");
+    t.scrollTop = t.scrollHeight;
+  }
+  $("#turns").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-say]");
+    if (b) { stopAll(); setState("speaking"); OH.voice.speak(history[+b.dataset.say].content).then(() => state === "speaking" && setState("idle")); }
+  });
+  $("#clear").onclick = () => { if (confirm("Clear this conversation?")) { stopAll(); history = []; OH.store.set(key(), history); renderTurns(); } };
+
+  /* ---------- state + orb animation ---------- */
+  const LABELS = { idle: "Tap the orb and start talking", listening: "Listening…", thinking: "Thinking…", speaking: "" };
+  function setState(s) {
+    state = s;
+    main.dataset.state = s;
+    orb.className = "orb-wrap " + s;
+    $("#orb-icon").textContent = s === "listening" ? "👂" : "🎙";
+    const v = OH.voice.current();
+    $("#status").textContent = s === "speaking" ? `${v.name} is speaking…` : LABELS[s];
+    $("#talk").innerHTML = s === "idle" ? "🎙 Start talking" : s === "listening" ? "✓ Done talking" : "✋ Interrupt";
+  }
+  let micLevel = 0;
+  (function frame() {
+    const lvl = state === "speaking" ? OH.voice.level() : state === "listening" ? Math.max(micLevel, 0.08 + Math.sin(Date.now() / 300) * 0.06) : 0;
+    const cur = parseFloat(orb.style.getPropertyValue("--lvl") || 0);
+    orb.style.setProperty("--lvl", (cur + (lvl - cur) * 0.35).toFixed(3));
+    requestAnimationFrame(frame);
+  })();
+
+  /* ---------- conversation loop ---------- */
+  function stopAll() {
+    turnId++;
+    handle?.cancel(); handle = null;
+    controller?.abort(); controller = null;
+    OH.voice.stop();
+    speech = null;
+    setState("idle");
+  }
+
+  function listen() {
+    if (!OH.canListen) { OH.toast("This browser can't use the microphone. Try Chrome, Edge, or Safari.", true); return; }
+    stopAll();
+    const myTurn = turnId;
+    setState("listening");
+    $("#caption").innerHTML = `<span class="faint">Go ahead, I'm listening…</span>`;
+    handle = OH.listen({
+      onInterim: (t) => { if (myTurn === turnId && t) $("#caption").innerHTML = `<span class="you">${OH.esc(t)}</span>`; },
+      onLevel: (l) => (micLevel = Math.min(1, l * 2.2)),
+      onError: (msg) => OH.toast(msg, true),
+      onFinal: (text) => {
+        if (myTurn !== turnId) return;
+        handle = null;
+        micLevel = 0;
+        if (text && text.trim().length > 1) ask(text.trim());
+        else { setState("idle"); $("#caption").textContent = "I didn't catch that. Tap the orb to try again."; }
+      },
+    });
+  }
+
+  async function ask(text) {
+    const myTurn = ++turnId;
+    setState("thinking");
+    $("#caption").innerHTML = `<span class="you">“${OH.esc(text)}”</span>`;
+    history.push({ role: "user", content: text, voice: true });
+    renderTurns();
+    OH.stats.bump((s) => (s.questions += 1));
+
+    const reply = { role: "assistant", content: "", voice: true };
+    history.push(reply);
+    speech = OH.voice.stream();
+    const unsub = OH.voice.onChange((on) => { if (on && myTurn === turnId) setState("speaking"); });
+    controller = new AbortController();
+    try {
+      const msgs = history.filter((m) => (m.role === "user" || m.role === "assistant") && m.content).map((m) => ({ role: m.role, content: m.content }));
+      await OH.streamChat(
+        { persona: $("#style").value, task: "voice", material: material ? { title: material.title, text: material.text } : null, messages: msgs },
+        (full) => {
+          if (myTurn !== turnId) return;
+          reply.content = full;
+          speech?.push(full);
+          $("#caption").textContent = OH.voice.clean(full);
+        },
+        controller.signal
+      );
+      if (myTurn !== turnId) return;
+      if (!reply.content.trim()) reply.content = "Sorry, I lost my train of thought there. Could you say that again?";
+      speech.end(reply.content);
+      $("#caption").textContent = OH.voice.clean(reply.content);
+      OH.store.set(key(), history);
+      renderTurns();
+      await speech.done;
+      unsub();
+      if (myTurn !== turnId) return;
+      if (handsFree) listen();
+      else { setState("idle"); }
+    } catch (err) {
+      unsub();
+      if (err.name === "AbortError" || myTurn !== turnId) return;
+      history.pop();
+      OH.store.set(key(), history);
+      setState("idle");
+      $("#caption").textContent = "⚠️ " + (err.message || err) + (location.hostname === "localhost" ? " (The real AI runs once the site is deployed.)" : "");
+    } finally {
+      if (myTurn === turnId) controller = null;
+    }
+  }
+
+  function primary() {
+    OH.voice.unlock();
+    if (state === "listening") handle?.stop();   // finish talking now
+    else listen();                                // idle → talk; thinking/speaking → interrupt and talk
+  }
+  orb.onclick = primary;
+  $("#talk").onclick = primary;
+  orb.onkeydown = (e) => { if (e.key === "Enter") primary(); };
+  document.addEventListener("keydown", (e) => {
+    if (e.code === "Space" && !e.target.matches("input,textarea,select,button")) { e.preventDefault(); primary(); }
+    if (e.key === "Escape") stopAll();
+  });
+
+  /* ---------- voices ---------- */
+  function renderVoices() {
+    $("#voices").innerHTML = OH.VOICES.map((v) => `
+      <div class="voice ${v.id === OH.voice.id ? "on" : ""}" data-v="${v.id}" role="button" tabindex="0" aria-label="Use ${v.name}'s voice">
+        <button class="play" data-play="${v.id}" title="Hear ${v.name}" aria-label="Preview ${v.name}">▶</button>
+        <div class="e">${v.emoji}</div><b>${v.name}</b><span>${v.vibe}<br>${v.accent}</span>
+      </div>`).join("");
+  }
+  $("#voices").addEventListener("click", (e) => {
+    const play = e.target.closest("[data-play]");
+    const card = e.target.closest("[data-v]");
+    if (!card) return;
+    OH.voice.unlock();
+    OH.voice.set(card.dataset.v);
+    renderVoices();
+    if (play || state === "idle") {
+      stopAll();
+      const v = OH.voice.current();
+      setState("speaking");
+      $("#caption").textContent = v.sample;
+      OH.voice.speak(v.sample).then(() => { if (state === "speaking") { setState("idle"); updateNote(); } });
+    }
+  });
+  function updateNote() {
+    if (!OH.voice.natural) $("#note").textContent = "Natural voices turn on once the site is deployed to Cloudflare. Right now you're hearing your browser's built-in voices.";
+  }
+
+  window.addEventListener("beforeunload", () => OH.voice.stop());
+  renderVoices();
+  loadMaterial();
+  setState("idle");
+})();
+</script>
+</body>
+</html>

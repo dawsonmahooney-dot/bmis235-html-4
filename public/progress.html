@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Study Progress</title>
+  <meta name="description" content="Evidence of whether the tools are working: quiz scores, questions asked, and what's still confusing.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/app.css">
+  <style>
+    .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 22px 0; }
+    .tile .n { font-family: var(--display); font-size: 38px; font-weight: 700; line-height: 1; }
+    .tile .l { font-size: 13px; color: var(--muted); margin-top: 6px; }
+    .grid2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 18px; }
+    .card h3 { font-size: 20px; }
+    .chart { width: 100%; height: 220px; }
+    .chart text { fill: var(--faint); font-size: 11px; font-family: var(--font); }
+    .bars { display: flex; align-items: flex-end; gap: 4px; height: 90px; margin-top: 8px; }
+    .bars div { flex: 1; background: var(--accent); border-radius: 4px 4px 0 0; min-height: 2px; opacity: 0.85; position: relative; }
+    .bars div.zero { background: var(--line); }
+    .conf { display: grid; gap: 8px; }
+    .conf .c { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel-solid); font-size: 14px; }
+    .conf .c.done { opacity: 0.55; }
+    .conf .c.done .txt { text-decoration: line-through; }
+    .conf button { border: none; background: none; cursor: pointer; font-size: 16px; }
+    table.list { width: 100%; border-collapse: collapse; font-size: 14px; }
+    table.list td, table.list th { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; }
+    table.list th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+    .empty { color: var(--faint); font-size: 14px; padding: 18px 0; text-align: center; }
+    @media (max-width: 760px) { .tiles { grid-template-columns: repeat(2, 1fr); } .grid2 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<script src="assets/common.js"></script>
+<script>OH.nav("progress")</script>
+
+<main class="wrap">
+  <div class="row">
+    <div class="grow">
+      <div class="eyebrow">Progress</div>
+      <h1 style="font-size:clamp(30px,5vw,44px);margin:4px 0 0">Is it working?</h1>
+      <p class="muted" style="margin:6px 0 0">Everything here is tracked on this device as you study. Use it as evidence for your “Did it work?” section.</p>
+    </div>
+    <button class="btn" id="dl">⤓ Download my data</button>
+  </div>
+
+  <div class="tiles" id="tiles"></div>
+
+  <div class="grid2">
+    <div class="card">
+      <h3>Quiz scores over time</h3>
+      <div id="quizchart"></div>
+    </div>
+    <div class="card">
+      <h3>Study activity · last 14 days</h3>
+      <div class="bars" id="bars"></div>
+      <div class="row faint" style="justify-content:space-between;font-size:11px;margin-top:4px"><span id="d0"></span><span>today</span></div>
+      <h3 style="margin-top:22px">Teach-back scores</h3>
+      <div id="tb"></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:18px">
+    <div class="row"><h3 class="grow" style="margin:0">Confusion list</h3><span class="faint" style="font-size:13px">From “😕 Still confused” in the tutor · tap ✓ when it clicks</span></div>
+    <div class="conf" id="conf" style="margin-top:12px"></div>
+  </div>
+
+  <div class="card" style="margin-top:18px">
+    <h3>Every quiz</h3>
+    <div id="qtable"></div>
+  </div>
+
+  <p style="text-align:center;margin-top:28px"><button class="btn ghost sm" id="reset">Reset all progress</button></p>
+</main>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  function render() {
+    const s = OH.stats.get();
+    const q = s.quizzes || [];
+    const conf = s.confusions || [];
+    const resolved = conf.filter((c) => c.resolved).length;
+    const best = q.length ? Math.max(...q.map((x) => x.pct)) : null;
+    const first = q[0]?.pct, last = q[q.length - 1]?.pct;
+    const delta = q.length > 1 ? last - first : null;
+
+    $("#tiles").innerHTML = [
+      { n: s.questions || 0, l: "questions asked the tutor<br>(instead of emailing)" },
+      { n: q.length, l: "practice quizzes taken" },
+      { n: best == null ? "—" : best + "%", l: delta == null ? "best quiz score" : `best score · <b style="color:${delta >= 0 ? "var(--ok)" : "var(--danger)"}">${delta >= 0 ? "+" : ""}${delta} pts</b> first→latest` },
+      { n: conf.length ? `${resolved}/${conf.length}` : "—", l: "confusing concepts resolved" },
+    ].map((t) => `<div class="card tile"><div class="n">${t.n}</div><div class="l">${t.l}</div></div>`).join("");
+
+    // Quiz line chart
+    if (!q.length) $("#quizchart").innerHTML = `<div class="empty">Take a quiz in the Study Lab to start your trend line.</div>`;
+    else {
+      const W = 600, H = 220, P = 30;
+      const x = (i) => P + (q.length === 1 ? (W - 2 * P) / 2 : (i * (W - 2 * P)) / (q.length - 1));
+      const y = (v) => H - P - (v / 100) * (H - 2 * P);
+      const pts = q.map((d, i) => `${x(i)},${y(d.pct)}`).join(" ");
+      $("#quizchart").innerHTML = `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Quiz scores over time">
+        ${[0, 50, 100].map((v) => `<line x1="${P}" x2="${W - P}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="2" y="${y(v) + 4}">${v}%</text>`).join("")}
+        <defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".25"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>
+        ${q.length > 1 ? `<polygon points="${x(0)},${H - P} ${pts} ${x(q.length - 1)},${H - P}" fill="url(#g)"/>` : ""}
+        <polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+        ${q.map((d, i) => `<circle cx="${x(i)}" cy="${y(d.pct)}" r="5" fill="var(--panel-solid)" stroke="var(--accent)" stroke-width="2.5" vector-effect="non-scaling-stroke"><title>${OH.esc(d.material)}: ${d.pct}%</title></circle>`).join("")}
+      </svg>`;
+    }
+
+    // Activity bars
+    const days = [];
+    for (let i = 13; i >= 0; i--) { const d = new Date(Date.now() - i * 864e5).toISOString().slice(0, 10); days.push([d, s.days?.[d] || 0]); }
+    const max = Math.max(1, ...days.map((d) => d[1]));
+    $("#bars").innerHTML = days.map(([d, n]) => `<div class="${n ? "" : "zero"}" style="height:${(n / max) * 100}%" title="${d}: ${n} actions"></div>`).join("");
+    $("#d0").textContent = new Date(days[0][0]).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+
+    // Teach-backs
+    const tb = (s.teachbacks || []).slice(-6).reverse();
+    $("#tb").innerHTML = tb.length
+      ? `<table class="list">${tb.map((t) => `<tr><td>${OH.esc(t.concept)}</td><td style="text-align:right;font-weight:700;color:${t.score >= 80 ? "var(--ok)" : t.score >= 60 ? "var(--warn)" : "var(--danger)"}">${t.score}</td></tr>`).join("")}</table>`
+      : `<div class="empty">No teach-backs yet.</div>`;
+
+    // Confusions
+    $("#conf").innerHTML = conf.length
+      ? conf.map((c, i) => ({ c, i })).reverse().map(({ c, i }) => `<div class="c ${c.resolved ? "done" : ""}"><button data-i="${i}" title="Toggle resolved">${c.resolved ? "✅" : "⬜"}</button><div class="grow"><div class="txt">${OH.esc(c.concept)}</div><div class="faint" style="font-size:12px">${OH.esc(c.material || "")} · ${OH.timeAgo(c.at)}${c.resolved ? " · resolved" : ""}</div></div></div>`).join("")
+      : `<div class="empty">Nothing logged. When an explanation doesn't click, hit “😕 Still confused” in the tutor.</div>`;
+
+    // Quiz table
+    $("#qtable").innerHTML = q.length
+      ? `<table class="list"><tr><th>When</th><th>Material</th><th>Score</th></tr>${[...q].reverse().map((d) => `<tr><td>${new Date(d.at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</td><td>${OH.esc(d.material)}</td><td><b>${d.right}/${d.total}</b> (${d.pct}%)</td></tr>`).join("")}</table>`
+      : `<div class="empty">No quizzes yet.</div>`;
+  }
+
+  $("#conf").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-i]");
+    if (!b) return;
+    const s = OH.stats.get();
+    const c = s.confusions[+b.dataset.i];
+    c.resolved = c.resolved ? false : Date.now();
+    OH.store.set("stats", s);
+    render();
+  });
+  $("#dl").onclick = () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(OH.stats.get(), null, 2)], { type: "application/json" }));
+    a.download = "office-hours-progress.json";
+    a.click();
+  };
+  $("#reset").onclick = () => { if (confirm("Erase all progress on this device? This can't be undone.")) { OH.store.set("stats", null); render(); } };
+  render();
+})();
+</script>
+</body>
+</html>

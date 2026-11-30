@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Tutor</title>
+  <meta name="description" content="Upload a PDF or link and talk it through with an AI teacher.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/app.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/4.3.0/marked.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.6/purify.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    body { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+    .app { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px 1fr; gap: 0; }
+
+    /* Sidebar */
+    .side { border-right: 1px solid var(--line); overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 18px; background: color-mix(in srgb, var(--bg) 60%, transparent); }
+    .side h4 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
+    .lib { display: grid; gap: 6px; }
+    .lib-item { display: flex; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 12px; cursor: pointer; border: 1px solid transparent; }
+    .lib-item:hover { background: var(--accent-soft); }
+    .lib-item.on { background: var(--panel-solid); border-color: var(--line-strong); box-shadow: var(--shadow); }
+    .lib-item .t { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .lib-item .s { font-size: 12px; color: var(--faint); }
+    .lib-item .x { opacity: 0; border: none; background: none; cursor: pointer; color: var(--faint); font-size: 14px; }
+    .lib-item:hover .x { opacity: 1; }
+    .concepts { display: flex; flex-wrap: wrap; gap: 6px; }
+    .concepts .chip { font-size: 12.5px; text-align: left; }
+    .concepts .chip i { font-style: normal; color: var(--faint); font-weight: 700; }
+    .style-list { display: grid; gap: 6px; }
+    .style-opt { display: flex; gap: 10px; align-items: flex-start; padding: 9px 10px; border-radius: 12px; border: 1px solid var(--line); cursor: pointer; background: var(--panel-solid); text-align: left; }
+    .style-opt:hover { border-color: var(--accent); }
+    .style-opt.on { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .style-opt b { display: block; font-size: 14px; }
+    .style-opt span { font-size: 12px; color: var(--muted); }
+    .style-opt .e { font-size: 20px; line-height: 1.2; }
+
+    /* Chat */
+    .chat { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+    .chat-head { display: flex; align-items: center; gap: 10px; padding: 12px clamp(14px, 3vw, 24px); border-bottom: 1px solid var(--line); }
+    .chat-head .title { font-family: var(--display); font-weight: 600; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .menu-btn { display: none; }
+    .msgs { flex: 1; overflow-y: auto; padding: 24px clamp(14px, 4vw, 48px); scroll-behavior: smooth; }
+    .msgs-inner { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+    .msg { display: flex; gap: 12px; animation: pop 0.2s ease; }
+    .msg .av { flex: none; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font-size: 15px; }
+    .msg.ai .av { background: conic-gradient(from 200deg, var(--accent), var(--accent-2), var(--accent)); color: #fff; }
+    .msg.me { flex-direction: row-reverse; }
+    .msg.me .av { background: var(--panel-solid); border: 1px solid var(--line-strong); }
+    .bubble { min-width: 0; max-width: 100%; }
+    .msg.me .bubble { background: var(--accent); color: #fff; padding: 10px 15px; border-radius: 18px 18px 4px 18px; max-width: 80%; white-space: pre-wrap; }
+    .msg.ai .bubble { flex: 1; }
+    .msg.ai .content { background: var(--panel); border: 1px solid var(--line); border-radius: 4px 18px 18px 18px; padding: 14px 18px; box-shadow: var(--shadow); }
+    .msg .label { display: inline-block; font-size: 12px; font-weight: 700; color: var(--accent); margin-bottom: 6px; }
+    .msg.sys { justify-content: center; }
+    .msg.sys .pill { font-size: 13px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); padding: 5px 12px; border-radius: 99px; }
+    .actions { display: flex; gap: 2px; margin-top: 6px; flex-wrap: wrap; opacity: 0.75; }
+    .actions button { border: none; background: none; cursor: pointer; font-size: 12.5px; color: var(--muted); padding: 4px 8px; border-radius: 8px; }
+    .actions button:hover { background: var(--accent-soft); color: var(--text); }
+
+    .welcome { text-align: center; padding: 6vh 0 10px; }
+    .welcome .orb { width: 84px; height: 84px; border-radius: 28px; margin: 0 auto 18px; display: grid; place-items: center; font-size: 38px; color: #fff; background: conic-gradient(from 200deg, var(--accent), var(--accent-2), var(--accent)); box-shadow: 0 20px 50px -18px var(--accent); animation: float 4s ease-in-out infinite; }
+    @keyframes float { 50% { transform: translateY(-6px) rotate(3deg); } }
+    .welcome h2 { font-size: clamp(26px, 4vw, 34px); }
+    .starter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-top: 22px; text-align: left; }
+    .starter { padding: 14px; cursor: pointer; border-radius: 14px; border: 1px solid var(--line); background: var(--panel); font-size: 14px; }
+    .starter:hover { border-color: var(--accent); }
+    .starter b { display: block; margin-bottom: 2px; }
+
+    /* Composer */
+    .composer { padding: 10px clamp(14px, 4vw, 48px) 16px; }
+    .composer-inner { max-width: 780px; margin: 0 auto; }
+    .quick { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
+    .quick::-webkit-scrollbar { display: none; }
+    .quick .chip { flex: none; }
+    .box { display: flex; align-items: flex-end; gap: 6px; background: var(--panel-solid); border: 1px solid var(--line-strong); border-radius: 20px; padding: 6px 6px 6px 16px; box-shadow: var(--shadow); transition: border 0.15s, box-shadow 0.15s; }
+    .box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft), var(--shadow); }
+    .box textarea { flex: 1; border: none; outline: none; background: none; resize: none; padding: 8px 0; max-height: 180px; min-height: 24px; line-height: 1.5; }
+    .round { width: 40px; height: 40px; border-radius: 14px; border: none; cursor: pointer; display: grid; place-items: center; font-size: 16px; background: transparent; color: var(--muted); flex: none; }
+    .round:hover { background: var(--accent-soft); color: var(--text); }
+    .round.send { background: var(--accent); color: #fff; }
+    .round.send:disabled { opacity: 0.4; cursor: not-allowed; }
+    .round.rec { background: var(--danger); color: #fff; animation: pulse 1.2s infinite; }
+    .hint { text-align: center; font-size: 12px; color: var(--faint); margin-top: 8px; }
+
+    .notice { font-size: 13px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--warn) 12%, transparent); border: 1px solid color-mix(in srgb, var(--warn) 30%, transparent); }
+
+    @media (max-width: 900px) {
+      .app { grid-template-columns: 1fr; }
+      .side { position: fixed; z-index: 50; top: 0; bottom: 0; left: 0; width: min(320px, 88vw); background: var(--panel-solid); transform: translateX(-105%); transition: transform 0.2s ease; box-shadow: var(--shadow); }
+      .side.open { transform: none; }
+      .menu-btn { display: grid; }
+      .scrim { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.35); }
+    }
+  </style>
+</head>
+<body>
+<script src="assets/common.js"></script>
+<script src="assets/voice.js"></script>
+<script>OH.nav("tutor")</script>
+
+<div class="app">
+  <!-- ============ Sidebar ============ -->
+  <aside class="side" id="side">
+    <button class="btn primary" id="add-btn">＋ Add material</button>
+
+    <div>
+      <h4>Your library</h4>
+      <div class="lib" id="lib"></div>
+    </div>
+
+    <div id="concepts-wrap" class="hidden">
+      <h4>Key concepts <span class="faint" style="text-transform:none;letter-spacing:0">· tap to learn</span></h4>
+      <div class="concepts" id="concepts"></div>
+    </div>
+
+    <div>
+      <h4>Voice <a href="talk.html" style="text-transform:none;letter-spacing:0;font-weight:600">· talk out loud →</a></h4>
+      <div class="concepts" id="voices"></div>
+    </div>
+
+    <div>
+      <h4>Teaching style</h4>
+      <div class="style-list" id="styles"></div>
+    </div>
+
+    <div id="trunc" class="notice hidden"></div>
+  </aside>
+
+  <!-- ============ Chat ============ -->
+  <section class="chat">
+    <div class="chat-head">
+      <button class="icon-btn menu-btn" id="menu" aria-label="Open library">☰</button>
+      <div class="grow" style="min-width:0">
+        <div class="title" id="mat-title">No material yet</div>
+        <div class="faint" style="font-size:12.5px" id="mat-meta">Add a PDF, link, or notes to begin</div>
+      </div>
+      <button class="icon-btn" id="speak-toggle" title="Read answers aloud">🔇</button>
+      <button class="icon-btn" id="export" title="Download this conversation">⤓</button>
+      <button class="icon-btn" id="clear" title="Start a fresh conversation">↺</button>
+    </div>
+
+    <div class="msgs" id="msgs"><div class="msgs-inner" id="msgs-inner"></div></div>
+
+    <div class="composer">
+      <div class="composer-inner">
+        <div class="quick" id="quick"></div>
+        <form class="box" id="form">
+          <textarea id="input" rows="1" placeholder="Ask anything…"></textarea>
+          <button type="button" class="round" id="mic" title="Speak your question">🎙</button>
+          <button type="submit" class="round send" id="send" title="Send">↑</button>
+        </form>
+        <div class="hint">Answers come from AI using your material — double-check anything important against your notes or textbook.</div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const STYLES = [
+    { k: "professor", e: "🎓", n: "Professor", d: "Clear explanations + examples" },
+    { k: "socratic", e: "🤔", n: "Socratic", d: "Guides you with questions" },
+    { k: "coach", e: "💪", n: "Study coach", d: "Tiny steps, encouraging" },
+    { k: "eli5", e: "🧸", n: "Explain simply", d: "Plain words & analogies" },
+    { k: "exam", e: "🎯", n: "Exam prep", d: "What'll be tested + traps" },
+  ];
+  const QUICK = [
+    { t: "🧭 Big picture", p: "Give me the big picture of this material in plain language. What is it really about and why does it matter?" },
+    { t: "🧩 Example", p: "Give me a concrete, real-world example of the hardest idea in this material, step by step." },
+    { t: "❓ Quiz me", p: "Quiz me with one question at a time on this material. Wait for my answer, then tell me if I'm right and why." },
+    { t: "🎯 What's on the test?", p: "What are the most testable ideas here, and what mistakes do students usually make on them?" },
+    { t: "🤯 I don't get…", fill: "I don't understand " },
+    { t: "🆚 Compare", fill: "What's the difference between " },
+    { t: "✉️ Draft a question for my prof", p: "I'm still stuck after our conversation. Help me write a short, specific email to my professor that shows what I already understand and asks exactly what I'm missing. Base it on what we discussed." },
+  ];
+
+  let material = null;
+  let chat = [];
+  let persona = OH.store.get("persona", "professor");
+  let speakOn = OH.store.get("speak", false);
+  let busy = false;
+  let controller = null;
+
+  /* ---------- Library ---------- */
+  function renderLib() {
+    const list = OH.materials.list();
+    material = OH.materials.active();
+    $("#lib").innerHTML = list.length
+      ? list.map((m) => `
+        <div class="lib-item ${m.id === material?.id ? "on" : ""}" data-id="${m.id}">
+          <span>${m.source?.startsWith?.("http") ? "🔗" : m.source === "Pasted text" ? "📋" : "📄"}</span>
+          <div class="grow"><div class="t">${OH.esc(m.title)}</div><div class="s">${OH.words(m.text).toLocaleString()} words · ${OH.timeAgo(m.added)}</div></div>
+          <button class="x" data-del="${m.id}" title="Remove">✕</button>
+        </div>`).join("")
+      : `<div class="faint" style="font-size:13px">Nothing yet. Add your first PDF or link.</div>`;
+  }
+  $("#lib").addEventListener("click", (e) => {
+    const del = e.target.closest("[data-del]");
+    if (del) {
+      e.stopPropagation();
+      if (confirm("Remove this material and its conversation?")) {
+        OH.materials.remove(del.dataset.del);
+        OH.store.set("chat." + del.dataset.del, null);
+      }
+      return;
+    }
+    const item = e.target.closest(".lib-item");
+    if (item) { OH.materials.setActive(item.dataset.id); closeSide(); }
+  });
+
+  function renderStyles() {
+    $("#styles").innerHTML = STYLES.map((s) => `
+      <button class="style-opt ${s.k === persona ? "on" : ""}" data-k="${s.k}">
+        <span class="e">${s.e}</span><div><b>${s.n}</b><span>${s.d}</span></div>
+      </button>`).join("");
+  }
+  $("#styles").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-k]");
+    if (!b) return;
+    persona = b.dataset.k;
+    OH.store.set("persona", persona);
+    renderStyles();
+    const s = STYLES.find((x) => x.k === persona);
+    if (chat.length) { chat.push({ role: "sys", content: `Switched to ${s.e} ${s.n} style` }); save(); renderChat(); }
+    OH.toast(`${s.e} ${s.n} mode`);
+  });
+
+  function renderConcepts() {
+    const cs = material?.concepts || [];
+    $("#concepts-wrap").classList.toggle("hidden", !cs.length);
+    $("#concepts").innerHTML = cs.map((c, i) => `<button class="chip" title="${OH.esc(c.why || "")}" data-c="${OH.esc(c.name)}"><i>${i + 1}</i> ${OH.esc(c.name)}</button>`).join("");
+  }
+  $("#concepts").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-c]");
+    if (b) { closeSide(); send(`Teach me "${b.dataset.c}" from this material. Start simple, then go deeper, and check my understanding at the end.`); }
+  });
+
+  async function loadConcepts() {
+    if (!material || material.concepts) return renderConcepts();
+    try {
+      const r = await OH.generate("concepts", material);
+      if (Array.isArray(r.concepts)) {
+        material.concepts = r.concepts;
+        OH.materials.update(material.id, { concepts: r.concepts });
+        renderConcepts();
+      }
+    } catch (e) { console.warn(e); }
+  }
+
+  /* ---------- Chat ---------- */
+  const save = () => material && OH.store.set("chat." + material.id, chat);
+
+  function loadMaterial() {
+    renderLib();
+    chat = material ? OH.store.get("chat." + material.id, []) || [] : [];
+    $("#mat-title").textContent = material ? material.title : "No material yet";
+    $("#mat-meta").textContent = material
+      ? `${OH.words(material.text).toLocaleString()} words · ${material.source?.startsWith?.("http") ? new URL(material.source).hostname : material.source || ""}`
+      : "Add a PDF, link, or notes to begin";
+    OH.status().then((st) => {
+      const t = $("#trunc");
+      if (material && st.maxChars && material.text.length > st.maxChars) {
+        t.classList.remove("hidden");
+        t.innerHTML = `⚠️ This material is long. The tutor can read the first <b>${Math.round((st.maxChars / material.text.length) * 100)}%</b> of it right now. For later chapters, upload them separately.`;
+      } else t.classList.add("hidden");
+    });
+    renderConcepts();
+    renderChat();
+    if (material && !chat.length) startSummary();
+    else if (material) loadConcepts();
+  }
+
+  function renderChat() {
+    const box = $("#msgs-inner");
+    if (!material) {
+      box.innerHTML = `
+        <div class="welcome">
+          <div class="orb">✦</div>
+          <h2>Welcome to office hours</h2>
+          <p class="muted" style="max-width:520px;margin:0 auto">Bring the material you're stuck on. I'll read it, give you the summary, and we'll work through it together — at your pace, as many "simple" questions as you want.</p>
+          <div style="margin-top:20px"><button class="btn primary" onclick="document.getElementById('add-btn').click()">＋ Add a PDF, link, or notes</button></div>
+          <div class="starter-grid">
+            <div class="starter"><b>📄 Lecture slides</b><span class="muted">Export to PDF and drop them in</span></div>
+            <div class="starter"><b>🔗 A reading</b><span class="muted">Paste the article or textbook link</span></div>
+            <div class="starter"><b>📋 Your notes</b><span class="muted">Paste them and I'll fill the gaps</span></div>
+          </div>
+        </div>`;
+      return;
+    }
+    box.innerHTML = chat.map((m, i) => msgHtml(m, i)).join("") || "";
+    scrollDown();
+  }
+
+  function msgHtml(m, i) {
+    if (m.role === "sys") return `<div class="msg sys"><span class="pill">${OH.esc(m.content)}</span></div>`;
+    if (m.role === "user") {
+      if (m.hidden) return "";
+      return `<div class="msg me"><div class="av">🙂</div><div class="bubble">${OH.esc(m.content)}</div></div>`;
+    }
+    return `<div class="msg ai" data-i="${i}"><div class="av">✦</div><div class="bubble">
+      ${m.label ? `<span class="label">${OH.esc(m.label)}</span>` : ""}
+      <div class="content md">${m.content ? OH.md(m.content) : `<div class="typing"><span></span><span></span><span></span></div>`}</div>
+      ${m.content && !m.streaming ? `<div class="actions">
+        <button data-act="speak">🔊 Read aloud</button>
+        <button data-act="copy">📋 Copy</button>
+        <button data-act="confused">😕 Still confused</button>
+        <button data-act="gotit">✅ Got it</button>
+        <button data-act="deeper">🔍 Go deeper</button>
+      </div>` : ""}
+    </div></div>`;
+  }
+
+  function scrollDown() { const m = $("#msgs"); m.scrollTop = m.scrollHeight; }
+
+  $("#msgs").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-act]");
+    if (!b) return;
+    const i = Number(b.closest(".msg").dataset.i);
+    const m = chat[i];
+    const lastQ = [...chat.slice(0, i)].reverse().find((x) => x.role === "user" && !x.hidden)?.content || m.label || "this";
+    switch (b.dataset.act) {
+      case "speak": speak(m.content); break;
+      case "copy": navigator.clipboard?.writeText(m.content).then(() => OH.toast("Copied")); break;
+      case "confused":
+        OH.stats.bump((s) => s.confusions.push({ concept: lastQ.slice(0, 120), material: material.title, at: Date.now(), resolved: false }));
+        send("I'm still confused. Explain it a completely different way — use an everyday analogy and a tiny worked example, then ask me one easy question to check.");
+        break;
+      case "gotit":
+        OH.stats.bump((s) => { const c = [...s.confusions].reverse().find((c) => !c.resolved && c.material === material.title); if (c) c.resolved = Date.now(); });
+        chat.push({ role: "sys", content: "✅ Marked as understood" }); save(); renderChat();
+        break;
+      case "deeper": send("Go one level deeper on that. What's the reasoning underneath it, and where does it connect to other ideas in the material?"); break;
+    }
+  });
+
+  async function startSummary() {
+    await runAssistant(
+      { role: "user", hidden: true, content: `Read the course material and give me a study summary with these sections:
+## TL;DR
+(2-3 sentences, plain language)
+## Key ideas
+(5-8 bullets, each with a **bold term** and a one-line explanation)
+## How it fits together
+(a short paragraph or a small table showing how the ideas connect)
+## Watch out for
+(2-4 things students commonly get confused about here)
+End with one friendly question asking what I'd like to start with.` },
+      { label: "📘 Summary of " + material.title, task: "summary" }
+    );
+    loadConcepts();
+  }
+
+  async function send(text) {
+    text = (text || "").trim();
+    if (!text || busy) return;
+    if (!material) { OH.toast("Add some course material first ↖", true); return; }
+    OH.stats.bump((s) => (s.questions += 1));
+    await runAssistant({ role: "user", content: text });
+  }
+
+  async function runAssistant(userMsg, opts = {}) {
+    busy = true;
+    setBusy(true);
+    chat.push(userMsg);
+    const reply = { role: "assistant", content: "", label: opts.label, streaming: true };
+    chat.push(reply);
+    renderChat();
+    controller = new AbortController();
+    const bubble = () => $(`.msg[data-i="${chat.length - 1}"] .content`);
+    try {
+      const history = chat.filter((m) => m.role === "user" || (m.role === "assistant" && m.content)).map((m) => ({ role: m.role, content: m.content }));
+      let pending = false;
+      await OH.streamChat(
+        { persona, material: { title: material.title, text: material.text }, messages: history, task: opts.task },
+        (full) => {
+          reply.content = full;
+          if (!pending) {
+            pending = true;
+            requestAnimationFrame(() => { pending = false; const el = bubble(); if (el) el.innerHTML = OH.md(reply.content); scrollDown(); });
+          }
+        },
+        controller.signal
+      );
+      if (!reply.content.trim()) reply.content = "_(No answer came back — try again.)_";
+    } catch (err) {
+      if (err.name === "AbortError") reply.content += reply.content ? "\n\n_(stopped)_" : "_(stopped)_";
+      else reply.content = `> ⚠️ ${err.message || err}\n\nIf you're previewing the site locally, the AI only works once it's deployed to Cloudflare.`;
+    } finally {
+      reply.streaming = false;
+      busy = false;
+      controller = null;
+      setBusy(false);
+      save();
+      renderChat();
+      if (speakOn && reply.content) speak(reply.content);
+    }
+  }
+
+  function setBusy(on) {
+    const s = $("#send");
+    s.textContent = on ? "■" : "↑";
+    s.title = on ? "Stop" : "Send";
+    s.disabled = false;
+  }
+
+  /* ---------- Composer ---------- */
+  const input = $("#input");
+  const grow = () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 180) + "px"; };
+  input.addEventListener("input", grow);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#form").requestSubmit(); }
+  });
+  $("#form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (busy) { controller?.abort(); return; }
+    const t = input.value;
+    input.value = "";
+    grow();
+    send(t);
+  });
+  $("#quick").innerHTML = QUICK.map((q, i) => `<button class="chip" data-q="${i}">${q.t}</button>`).join("");
+  $("#quick").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-q]");
+    if (!b) return;
+    const q = QUICK[b.dataset.q];
+    if (q.fill) { input.value = q.fill; input.focus(); grow(); }
+    else send(q.p);
+  });
+
+  /* ---------- Voice ---------- */
+  function speak(text) { OH.voice.unlock(); OH.voice.speak(text); }
+  const updSpeak = () => { $("#speak-toggle").textContent = speakOn ? "🔊" : "🔇"; $("#speak-toggle").title = speakOn ? "Auto read-aloud is ON" : "Auto read-aloud is OFF"; };
+  $("#speak-toggle").onclick = () => { OH.voice.unlock(); speakOn = !speakOn; OH.store.set("speak", speakOn); updSpeak(); if (!speakOn) OH.voice.stop(); OH.toast(speakOn ? `🔊 ${OH.voice.current().name} will read answers aloud` : "🔇 Read-aloud off"); };
+  updSpeak();
+
+  function renderVoices() {
+    $("#voices").innerHTML = OH.VOICES.map((v) => `<button class="chip ${v.id === OH.voice.id ? "on" : ""}" data-v="${v.id}" title="${v.vibe} · ${v.accent}">${v.emoji} ${v.name}</button>`).join("");
+  }
+  $("#voices").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-v]");
+    if (!b) return;
+    OH.voice.set(b.dataset.v);
+    renderVoices();
+    speak(OH.voice.current().sample);
+  });
+  renderVoices();
+
+  let rec = null;
+  $("#mic").onclick = () => {
+    if (!OH.canListen) return OH.toast("Voice input works in Chrome, Edge, and Safari", true);
+    if (rec) { rec.stop(); return; }
+    OH.voice.stop();
+    const base = input.value ? input.value.trimEnd() + " " : "";
+    $("#mic").classList.add("rec");
+    rec = OH.listen({
+      onInterim: (t) => { if (t && t !== "Transcribing…") { input.value = base + t; grow(); } },
+      onError: (m) => OH.toast(m, true),
+      onFinal: (t) => { if (t) { input.value = base + t; grow(); } $("#mic").classList.remove("rec"); rec = null; input.focus(); },
+    });
+  };
+
+  /* ---------- Header actions ---------- */
+  $("#clear").onclick = () => {
+    if (!material || !chat.length) return;
+    if (!confirm("Start a fresh conversation about this material? (The summary will be regenerated.)")) return;
+    chat = []; save(); renderChat(); startSummary();
+  };
+  $("#export").onclick = () => {
+    if (!chat.length) return OH.toast("Nothing to export yet");
+    const md = `# Office Hours — ${material.title}\n\n` + chat.filter((m) => !m.hidden && m.role !== "sys").map((m) => (m.role === "user" ? `**Me:** ${m.content}` : `**Tutor${m.label ? " — " + m.label : ""}:**\n\n${m.content}`)).join("\n\n---\n\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([md], { type: "text/markdown" }));
+    a.download = `office-hours-${material.title.replace(/[^\w]+/g, "-").slice(0, 40)}.md`;
+    a.click();
+  };
+  $("#add-btn").onclick = async () => { await OH.openLoader(); closeSide(); };
+
+  /* ---------- Mobile sidebar ---------- */
+  let scrim;
+  function closeSide() { $("#side").classList.remove("open"); scrim?.remove(); scrim = null; }
+  $("#menu").onclick = () => {
+    $("#side").classList.add("open");
+    scrim = document.createElement("div"); scrim.className = "scrim"; scrim.onclick = closeSide; document.body.appendChild(scrim);
+  };
+
+  /* ---------- Deep-link from Study Lab: tutor.html?ask=... ---------- */
+  window.addEventListener("oh:material", loadMaterial);
+  renderStyles();
+  loadMaterial();
+  const ask = new URLSearchParams(location.search).get("ask");
+  if (ask && material) {
+    history.replaceState(null, "", "tutor.html");
+    const go = () => (busy ? setTimeout(go, 400) : send(ask));
+    setTimeout(go, 300);
+  }
+})();
+</script>
+</body>
+</html>
