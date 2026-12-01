@@ -64,7 +64,7 @@ async function handleApi(path, request, env) {
 /* Prompts                                                              */
 /* ------------------------------------------------------------------ */
 
-const PERSONAS = {
+const LENGTH_RULES = { short: "Keep answers SHORT: 2-4 sentences or up to 4 brief bullets (about 90 words max). Lead with the key idea, then offer to go deeper instead of covering everything.", normal: "Keep replies focused, usually under 200 words, unless asked for more.", detailed: "Give a thorough explanation with examples (up to about 400 words)." }; const PERSONAS = {
   professor:
     "Teach like a great professor in office hours: clear, structured explanations, a concrete example for every abstract idea, and a quick check-for-understanding question at the end when it helps.",
   socratic:
@@ -77,7 +77,7 @@ const PERSONAS = {
     "Act as an exam-prep tutor. Focus on what is most likely to be tested, common traps and mistakes, definitions that must be memorized, and finish with a practice question in exam style.",
 };
 
-function systemPrompt(persona, material, studentName) {
+function systemPrompt(persona, material, studentName, length) {
   const style = PERSONAS[persona] || PERSONAS.professor;
   const who = studentName ? `The student's name is ${studentName}.` : "";
   const base = `You are "Office Hours", a patient one-on-one teacher for a college student. ${who}
@@ -89,7 +89,7 @@ Rules:
 - Ground your answers in the course material provided. When you go beyond it, say so ("Outside your reading: ...").
 - If the material seems to contradict standard knowledge, point it out and tell the student to confirm with their instructor.
 - If you are not sure, say so. Never invent page numbers, quotes, or facts about the course.
-- Format with Markdown: short paragraphs, **bold** key terms, bullet lists, tables when comparing things. Keep replies focused (usually under 300 words) unless asked for more.
+- Format with Markdown: short paragraphs, **bold** key terms, bullet lists, tables when comparing things. ${LENGTH_RULES[length] || LENGTH_RULES.short}
 - When the student seems confused, try a different angle: an analogy, a worked example, or a simpler sub-question.`;
 
   if (!material || !material.text) {
@@ -141,7 +141,7 @@ async function chat(body, env, p) {
   const messages = cleanMessages(body.messages);
   if (!messages.length) return json({ error: "No message to answer." }, 400);
   const material = clipMaterial(body.material, p);
-  const system = systemPrompt(body.persona, material, body.studentName);
+  const system = systemPrompt(body.persona, material, body.studentName, body.task === "voice" ? "short" : body.length);
   if (body.task === "voice") system.push({ type: "text", text: VOICE_RULES });
 
   const { readable, writable } = new TransformStream();
