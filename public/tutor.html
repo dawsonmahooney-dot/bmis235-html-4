@@ -138,7 +138,7 @@
         <div class="title" id="mat-title">No material yet</div>
         <div class="faint" style="font-size:12.5px" id="mat-meta">Add a PDF, link, or notes to begin</div>
       </div>
-      <button class="icon-btn" id="speak-toggle" title="Read answers aloud">🔇</button>
+      <select class="input" id="length" title="How long answers should be (shorter after classmate feedback)" style="width:auto;padding:6px 10px;font-size:13px;border-radius:10px"><option value="short">Short answers</option><option value="normal">Normal</option><option value="detailed">Detailed</option></select><button class="icon-btn" id="speak-toggle" title="Read answers aloud">🔇</button>
       <button class="icon-btn" id="export" title="Download this conversation">⤓</button>
       <button class="icon-btn" id="clear" title="Start a fresh conversation">↺</button>
     </div>
@@ -181,7 +181,7 @@
 
   let material = null;
   let chat = [];
-  let persona = OH.store.get("persona", "professor");
+  let persona = OH.store.get("persona", "professor"); let length = OH.store.get("length", "short"); $("#length").value = length; $("#length").onchange = (e) => { length = e.target.value; OH.store.set("length", length); OH.toast("Answers will be " + e.target.selectedOptions[0].text.toLowerCase()); };
   let speakOn = OH.store.get("speak", false);
   let busy = false;
   let controller = null;
@@ -344,7 +344,7 @@
 ## TL;DR
 (2-3 sentences, plain language)
 ## Key ideas
-(5-8 bullets, each with a **bold term** and a one-line explanation)
+(3-5 bullets, each with a **bold term** and a one-line explanation)
 ## How it fits together
 (a short paragraph or a small table showing how the ideas connect)
 ## Watch out for
@@ -376,7 +376,7 @@ End with one friendly question asking what I'd like to start with.` },
       const history = chat.filter((m) => m.role === "user" || (m.role === "assistant" && m.content)).map((m) => ({ role: m.role, content: m.content }));
       let pending = false;
       await OH.streamChat(
-        { persona, material: { title: material.title, text: material.text }, messages: history, task: opts.task },
+        { persona, material: { title: material.title, text: material.text }, messages: history, task: opts.task, length: opts.task === "summary" ? "normal" : length },
         (full) => {
           reply.content = full;
           if (!pending) {
