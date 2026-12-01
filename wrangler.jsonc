@@ -7,5 +7,7 @@
   "assets": { "directory": "./public", "binding": "ASSETS" },
   // Free Cloudflare Workers AI: used automatically when no ANTHROPIC_API_KEY secret is set
   "ai": { "binding": "AI" },
+  // Per-username saved data (materials, chats, progress)
+  "kv_namespaces": [{ "binding": "USERS", "id": "0e5d8a0d08614c92b4cc7eee56cb0b16" }],
   "observability": { "enabled": true }
 }

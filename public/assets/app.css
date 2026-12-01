@@ -221,3 +221,19 @@ textarea.input { resize: vertical; min-height: 120px; }
   .nav-links a { padding: 6px 8px; font-size: 13px; flex: none; }
   .brand-mark { width: 28px; height: 28px; }
 }
+
+/* ---------- Account (username sign-in) ---------- */
+.user-chip { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); background: var(--panel); height: 36px; padding: 0 12px 0 5px; border-radius: 999px; cursor: pointer; font-weight: 600; font-size: 13.5px; flex: none; max-width: 170px; }
+.user-chip:hover { border-color: var(--line-strong); }
+.user-chip .avatar { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 13px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); flex: none; }
+.user-chip .uname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.user-chip:not(:has(.avatar)) { padding: 0 14px; }
+.user-menu { position: fixed; z-index: 120; width: 240px; background: var(--panel-solid); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 14px; animation: pop 0.15s ease; }
+.login { width: min(420px, 100%); padding: 30px 26px 24px; }
+.login-orb { width: 64px; height: 64px; margin: 0 auto 14px; border-radius: 22px; display: grid; place-items: center; font-size: 28px; color: #fff; background: conic-gradient(from 200deg, var(--accent), var(--accent-2), var(--accent)); box-shadow: 0 16px 40px -14px var(--accent); }
+.login-back { backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+@media (max-width: 640px) { .user-chip:has(.avatar) .uname { display: none; } .user-chip:has(.avatar) { padding: 0 5px; } }
+.brand { white-space: nowrap; flex: none; }
+.nav-links { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+.nav-links a { flex: none; }
+@media (max-width: 920px) { .brand span.label { display: none; } }

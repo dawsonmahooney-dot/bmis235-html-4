@@ -15,6 +15,7 @@
     set(key, value) {
       try {
         localStorage.setItem("oh." + key, JSON.stringify(value));
+        if (key !== "theme" && key !== "accessCode") OH.account?.changed();
         return true;
       } catch (e) {
         toast("Your browser storage is full — delete an old material in the library.", true);
@@ -49,10 +50,13 @@
         <a href="study.html" data-k="study">Study Lab</a>
         <a href="progress.html" data-k="progress">Progress</a>
       </div>
-      <button class="icon-btn" title="Light / dark" aria-label="Toggle light or dark mode">◐</button>`;
+      <button class="user-chip" id="user-chip" title="Your account"></button>
+      <button class="icon-btn" id="theme-btn" title="Light / dark" aria-label="Toggle light or dark mode">◐</button>`;
     el.querySelector(`[data-k="${active}"]`)?.classList.add("active");
-    el.querySelector(".icon-btn").onclick = OH.toggleTheme;
+    el.querySelector("#theme-btn").onclick = OH.toggleTheme;
     document.body.prepend(el);
+    OH.account.renderChip();
+    if (active !== "home") OH.account.require(); // tools need a username; the home page stays open to everyone
   };
 
   /* ---------------- Toast ---------------- */
@@ -361,4 +365,126 @@
     return Math.floor(s / 86400) + "d ago";
   };
   OH.words = (text) => (text || "").split(/\s+/).filter(Boolean).length;
+
+  /* ---------------- Accounts: username only, saved online ---------------- */
+  // Everything in localStorage starting with "oh." (materials, chats, quiz scores, settings)
+  // is the user's data. It's uploaded to the server under their username and downloaded
+  // again when they sign in on any device.
+  const LOCAL_ONLY = new Set(["oh.user", "oh.theme", "oh.accessCode"]);
+  const userKeys = () => {
+    const out = [];
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith("oh.") && !LOCAL_ONLY.has(k)) out.push(k); } } catch {}
+    return out;
+  };
+  const snapshot = () => { const d = {}; for (const k of userKeys()) d[k] = localStorage.getItem(k); return d; };
+  const clearUserData = () => { for (const k of userKeys()) try { localStorage.removeItem(k); } catch {} };
+  let syncTimer = null, dirty = false, saving = false;
+
+  async function api(body, keepalive) {
+    const res = await fetch("/api/account", { method: "POST", headers: headers(), body: JSON.stringify(body), keepalive });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error || "Couldn't reach your account.");
+    return j;
+  }
+
+  OH.account = {
+    get user() { try { return localStorage.getItem("oh.user") || null; } catch { return null; } },
+    changed() {
+      if (!this.user) return;
+      dirty = true;
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(() => this.save(), 4000);
+    },
+    async save(keepalive) {
+      if (!this.user || !dirty || saving) return;
+      clearTimeout(syncTimer);
+      dirty = false;
+      saving = true;
+      const data = snapshot();
+      const big = JSON.stringify(data).length > 60000;
+      try { await api({ action: "save", username: this.user, data }, keepalive && !big); }
+      catch (e) { dirty = true; console.warn(e); }
+      finally { saving = false; }
+    },
+    async signIn(name) {
+      name = String(name || "").trim().toLowerCase();
+      const r = await api({ action: "load", username: name });
+      const previous = this.user;
+      if (r.exists) {
+        clearUserData();
+        for (const [k, v] of Object.entries(r.data)) if (k.startsWith("oh.") && !LOCAL_ONLY.has(k)) try { localStorage.setItem(k, v); } catch {}
+      } else if (previous) {
+        clearUserData(); // brand-new account: start fresh instead of copying the last person's stuff
+      }
+      localStorage.setItem("oh.user", r.username);
+      if (!r.exists) { dirty = true; await this.save(); } // create the account (keeps anything already on this device if no one was signed in)
+      return r;
+    },
+    async signOut() {
+      await this.save();
+      clearUserData();
+      try { localStorage.removeItem("oh.user"); } catch {}
+      location.reload();
+    },
+    renderChip() {
+      const chip = document.getElementById("user-chip");
+      if (!chip) return;
+      const u = this.user;
+      chip.innerHTML = u ? `<span class="avatar">${escapeHtml(u[0].toUpperCase())}</span><span class="uname">${escapeHtml(u)}</span>` : `<span class="uname">Sign in</span>`;
+      chip.onclick = () => (u ? this.menu(chip) : this.prompt(false));
+    },
+    menu(chip) {
+      document.querySelector(".user-menu")?.remove();
+      const m = document.createElement("div");
+      m.className = "user-menu";
+      m.innerHTML = `<div class="faint" style="font-size:12px">Signed in as</div><b>${escapeHtml(this.user)}</b>
+        <div class="faint" style="font-size:12px;margin:6px 0 10px">Your materials, chats, and scores are saved to this username.</div>
+        <button class="btn sm" id="um-switch" style="width:100%">Switch user / sign out</button>`;
+      document.body.appendChild(m);
+      const r = chip.getBoundingClientRect();
+      m.style.top = r.bottom + 8 + "px";
+      m.style.right = Math.max(12, innerWidth - r.right) + "px";
+      m.querySelector("#um-switch").onclick = () => this.signOut();
+      setTimeout(() => document.addEventListener("click", function off(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener("click", off); } }), 0);
+    },
+    require() { if (!this.user) this.prompt(true); },
+    prompt(required) {
+      if (document.querySelector(".login-back")) return;
+      const back = document.createElement("div");
+      back.className = "modal-back login-back";
+      back.innerHTML = `
+        <form class="modal login" autocomplete="on">
+          <div class="login-orb">✦</div>
+          <h2 style="text-align:center;margin-bottom:4px">Sign in to Office Hours</h2>
+          <p class="muted" style="text-align:center;margin:0 0 18px">Type your username. Use the <b>same one every time</b> and your materials, chats, and quiz scores come back on any device.</p>
+          <input class="input" id="login-name" name="username" autocomplete="username" placeholder="e.g. dawson.m or tre202" maxlength="24" autocapitalize="none" spellcheck="false" style="font-size:17px;padding:13px 16px">
+          <div id="login-err" class="faint" style="font-size:13px;min-height:20px;margin:6px 2px 0"></div>
+          <button class="btn primary" id="login-go" type="submit" style="width:100%;padding:12px;font-size:15px;margin-top:6px">Continue</button>
+          <p class="faint" style="font-size:12.5px;text-align:center;margin:14px 0 0">New username? It creates your account. There's no password, so pick something only you'd use.</p>
+          ${required ? `<p style="text-align:center;margin:10px 0 0"><a href="index.html" style="font-size:13px">← Back to home</a></p>` : `<p style="text-align:center;margin:10px 0 0"><button type="button" class="btn ghost sm" id="login-cancel">Not now</button></p>`}
+        </form>`;
+      document.body.appendChild(back);
+      const input = back.querySelector("#login-name");
+      const err = back.querySelector("#login-err");
+      setTimeout(() => input.focus(), 50);
+      back.querySelector("#login-cancel")?.addEventListener("click", () => back.remove());
+      back.querySelector("form").onsubmit = async (e) => {
+        e.preventDefault();
+        const name = input.value.trim().toLowerCase();
+        if (!/^[a-z0-9._-]{3,24}$/.test(name)) { err.textContent = "Use 3-24 letters, numbers, dots, dashes, or underscores (no spaces)."; err.style.color = "var(--danger)"; return; }
+        const go = back.querySelector("#login-go");
+        go.disabled = true; go.innerHTML = `<span class="spinner" style="width:16px;height:16px;border-top-color:#fff"></span> Signing in…`;
+        try {
+          const r = await this.signIn(name);
+          go.textContent = r.exists ? `Welcome back, ${r.username}!` : `Account created. Welcome, ${r.username}!`;
+          setTimeout(() => location.reload(), 600);
+        } catch (ex) {
+          err.textContent = ex.message; err.style.color = "var(--danger)";
+          go.disabled = false; go.textContent = "Continue";
+        }
+      };
+    },
+  };
+  addEventListener("pagehide", () => OH.account.save(true));
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") OH.account.save(true); });
 })();

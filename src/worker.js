@@ -46,6 +46,7 @@ async function handleApi(path, request, env) {
   if (env.ACCESS_CODE && request.headers.get("x-access-code") !== env.ACCESS_CODE) {
     return json({ error: "Wrong or missing access code." }, 401);
   }
+  if (path === "/api/account") return account(request, env);
   if (p === "none") return json({ error: "No AI is connected to this site yet." }, 503);
 
   // Voice routes always use Cloudflare Workers AI (Deepgram Aura-2 voices + Whisper), even when Claude handles the chat.
@@ -217,6 +218,34 @@ async function pipeWorkersAiSSE(stream, write) {
       } catch {}
     }
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Accounts: a username (no password) that saves your stuff online      */
+/* ------------------------------------------------------------------ */
+
+function cleanUsername(u) {
+  const s = String(u || "").trim().toLowerCase();
+  return /^[a-z0-9._-]{3,24}$/.test(s) ? s : null;
+}
+
+async function account(request, env) {
+  if (!env.USERS) return json({ error: "Accounts aren't set up on the server yet." }, 503);
+  const body = await request.json().catch(() => ({}));
+  const name = cleanUsername(body.username);
+  if (!name) return json({ error: "Usernames are 3-24 characters: letters, numbers, dots, dashes, or underscores." }, 400);
+  const key = "user:" + name;
+  if (body.action === "load") {
+    const data = await env.USERS.get(key, "json");
+    return json({ username: name, exists: Boolean(data), data: (data && data.store) || {} });
+  }
+  if (body.action === "save") {
+    const str = JSON.stringify({ store: body.data || {}, saved: Date.now() });
+    if (str.length > 20_000_000) return json({ error: "Your saved data is too big. Remove an old material from your library." }, 413);
+    await env.USERS.put(key, str);
+    return json({ ok: true });
+  }
+  return json({ error: "Unknown action" }, 400);
 }
 
 /* ------------------------------------------------------------------ */
