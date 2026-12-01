@@ -459,7 +459,7 @@
           <p class="muted" style="text-align:center;margin:0 0 18px">Type your username. Use the <b>same one every time</b> and your materials, chats, and quiz scores come back on any device.</p>
           <input class="input" id="login-name" name="username" autocomplete="username" placeholder="e.g. dawson.m or tre202" maxlength="24" autocapitalize="none" spellcheck="false" style="font-size:17px;padding:13px 16px">
           <div id="login-err" class="faint" style="font-size:13px;min-height:20px;margin:6px 2px 0"></div>
-          <button class="btn primary" id="login-go" type="submit" style="width:100%;padding:12px;font-size:15px;margin-top:6px">Continue</button>
+          <button class="btn primary" id="login-go" type="submit" style="width:100%;padding:12px;font-size:15px;margin-top:6px">Continue</button><button type="button" class="btn ghost" id="login-guest" style="width:100%;margin-top:8px">Just looking? Try it as a guest</button>
           <p class="faint" style="font-size:12.5px;text-align:center;margin:14px 0 0">New username? It creates your account. There's no password, so pick something only you'd use.</p>
           ${required ? `<p style="text-align:center;margin:10px 0 0"><a href="index.html" style="font-size:13px">← Back to home</a></p>` : `<p style="text-align:center;margin:10px 0 0"><button type="button" class="btn ghost sm" id="login-cancel">Not now</button></p>`}
         </form>`;
@@ -467,7 +467,7 @@
       const input = back.querySelector("#login-name");
       const err = back.querySelector("#login-err");
       setTimeout(() => input.focus(), 50);
-      back.querySelector("#login-cancel")?.addEventListener("click", () => back.remove());
+      back.querySelector("#login-cancel")?.addEventListener("click", () => back.remove()); back.querySelector("#login-guest").onclick = () => { input.value = "guest-" + Math.random().toString(36).slice(2, 7); back.querySelector("form").requestSubmit(); };
       back.querySelector("form").onsubmit = async (e) => {
         e.preventDefault();
         const name = input.value.trim().toLowerCase();
