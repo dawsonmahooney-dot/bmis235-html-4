@@ -111,7 +111,7 @@ const GENERATORS = {
     `Write a ${count}-question multiple-choice quiz from the course material. Difficulty: ${difficulty}.${focus ? ` Focus on: ${focus}.` : ""}
 Test understanding, not trivia. Each question has exactly 4 choices, one correct. Make wrong choices plausible (common misconceptions).
 Reply with ONLY JSON in this exact shape:
-{"questions":[{"q":"question text","choices":["A","B","C","D"],"answer":0,"explain":"why the right answer is right and the trap in the wrong ones","concept":"2-4 word concept name"}]}
+{"questions":[{"q":"question text","choices":["A","B","C","D"],"answer":0,"explain":"why the right answer is right and the trap in the wrong ones","concept":"2-4 word concept name","source":"a short exact quote (under 25 words) copied from the course material that supports the answer"}]}
 "answer" is the 0-based index of the correct choice.`,
   cards: ({ count = 12, focus = "" }) =>
     `Make ${count} flashcards from the course material covering the most important terms, ideas, and relationships.${focus ? ` Focus on: ${focus}.` : ""}
