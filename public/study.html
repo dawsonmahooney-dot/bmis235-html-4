@@ -72,7 +72,7 @@
     .fb ul { margin: 0; padding-left: 18px; }
 
     @media (max-width: 760px) {
-      .modes { grid-template-columns: 1fr; }
+      .modes { grid-template-columns: 1fr; } .top { flex-direction: column; align-items: stretch; }
       .mode { display: flex; gap: 12px; align-items: center; padding: 12px 14px; }
       .mode b { margin-top: 0; }
       .tb-grid { grid-template-columns: 1fr; }
@@ -212,7 +212,7 @@
         else if (k === j) c.classList.add("wrong");
       });
       $("#after").innerHTML = `
-        <div class="explain"><b>${right ? "✅ Correct!" : "❌ Not quite."}</b><div class="md" style="margin-top:4px">${OH.md(q.explain || "")}</div></div>
+        <div class="explain"><b>${right ? "✅ Correct!" : "❌ Not quite."}</b><div class="md" style="margin-top:4px">${OH.md(q.explain || "")}</div>${q.source ? `<div class="faint" style="margin-top:8px;font-size:13px">📖 From your material: “${OH.esc(q.source)}”</div>` : ""}</div>
         <div class="row" style="justify-content:space-between;margin-top:14px">
           ${right ? "<span></span>" : `<button class="btn" id="why">✦ Ask the tutor why</button>`}
           <button class="btn primary" id="next">${i + 1 < questions.length ? "Next →" : "See results"}</button>
