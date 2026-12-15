@@ -14,7 +14,7 @@ import Anthropic from "@anthropic-ai/sdk";
 
 const CLAUDE_MODEL = "claude-opus-5-5";
 const WORKERS_AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
-const LIMITS = { claude: 600_000, "workers-ai": 30_000 }; // max characters of material per request
+const LIMITS = { claude: 600_000, "workers-ai": 48_000 }; // max characters of material per request
 
 export default {
   async fetch(request, env) {
@@ -65,7 +65,7 @@ async function handleApi(path, request, env) {
 /* Prompts                                                              */
 /* ------------------------------------------------------------------ */
 
-const LENGTH_RULES = { short: "Keep answers SHORT: 2-4 sentences or up to 4 brief bullets (about 90 words max). Lead with the key idea, then offer to go deeper instead of covering everything.", normal: "Keep replies focused, usually under 200 words, unless asked for more.", detailed: "Give a thorough explanation with examples (up to about 400 words)." }; const PERSONAS = {
+const LENGTH_RULES = { short: "Keep answers SHORT: 2-4 sentences or up to 4 brief bullets (about 90 words max). Lead with the key idea, then offer to go deeper instead of covering everything.", normal: "Keep replies focused, usually under 200 words, unless asked for more.", detailed: "Give a thorough explanation with examples (up to about 400 words).", notes: "Write complete, well-organized study notes. Be thorough: cover every main topic in the material (up to about 1500 words)." }; const PERSONAS = {
   professor:
     "Teach like a great professor in office hours: clear, structured explanations, a concrete example for every abstract idea, and a quick check-for-understanding question at the end when it helps.",
   socratic:
@@ -179,7 +179,7 @@ async function chat(body, env, p) {
         const aiStream = await env.AI.run(WORKERS_AI_MODEL, {
           messages: [{ role: "system", content: sys }, ...messages],
           stream: true,
-          max_tokens: 2048,
+          max_tokens: body.task === "notes" ? 3500 : 2048,
         });
         await pipeWorkersAiSSE(aiStream, write);
       }

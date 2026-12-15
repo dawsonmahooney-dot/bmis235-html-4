@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Study Notes</title>
+  <meta name="description" content="AI-written study notes from your own course material, ready to read, listen to, or print.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/app.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/4.3.0/marked.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.6/purify.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    .top { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 20px; }
+    .top h1 { font-size: clamp(30px, 5vw, 44px); margin: 4px 0 0; }
+    .layout { display: grid; grid-template-columns: 230px 1fr; gap: 22px; align-items: start; }
+    .toc { position: sticky; top: 80px; font-size: 14px; }
+    .toc h4 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
+    .toc a { display: block; padding: 6px 10px; border-radius: 10px; color: var(--muted); text-decoration: none; border-left: 2px solid transparent; }
+    .toc a:hover { color: var(--text); background: var(--accent-soft); }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+    .notes { font-size: 16.5px; line-height: 1.75; max-width: 760px; }
+    .notes h2 { font-size: 26px; margin: 1.6em 0 0.5em; padding-top: 0.6em; border-top: 1px solid var(--line); }
+    .notes h2:first-child { margin-top: 0; padding-top: 0; border-top: none; }
+    .notes h3 { font-size: 19px; margin: 1.2em 0 0.4em; }
+    .notes li { margin: 0.35em 0; }
+    .notes strong { color: var(--accent); }
+    .notes blockquote { font-size: 15px; }
+    .meta { font-size: 13px; color: var(--faint); margin-bottom: 16px; }
+    .empty { text-align: center; padding: 50px 10px; }
+    .empty .big { font-size: 46px; }
+    .opts { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 16px 0; }
+    @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } .toc { display: none; } .top { flex-direction: column; align-items: stretch; } }
+    @media print {
+      .nav, .top, .toc, .toolbar, .toasts, .modal-back { display: none !important; }
+      body { background: #fff !important; color: #000; }
+      .card { box-shadow: none !important; border: none !important; background: #fff !important; padding: 0 !important; }
+      .layout { display: block; }
+      .notes strong { color: #000; }
+      .wrap { padding: 0; }
+    }
+  </style>
+</head>
+<body>
+<script src="assets/common.js"></script>
+<script src="assets/voice.js"></script>
+<script>OH.nav("notes")</script>
+
+<main class="wrap">
+  <div class="top">
+    <div class="grow">
+      <div class="eyebrow">Study notes</div>
+      <h1>Just read it.</h1>
+      <p class="muted" style="margin:6px 0 0">Clean notes written from your own material: every chapter, key terms, and a quick self-check. Read them, listen to them, or print them.</p>
+    </div>
+    <div class="row">
+      <select class="input" id="mat" aria-label="Choose material" style="max-width:300px"></select>
+      <button class="btn" id="add">＋ Add</button>
+    </div>
+  </div>
+
+  <div class="layout">
+    <nav class="toc" id="toc"></nav>
+    <section class="card" id="stage"></section>
+  </div>
+</main>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  let material = null;
+  let controller = null;
+
+  const PROMPTS = {
+    full: `Write study notes for this course material that a student can read instead of the original. Use this structure:
+## Overview
+(3-4 sentences: what this material is about and why it matters)
+Then one ## section per main topic. If the material contains "=== name ===" file markers, make one ## section per file/chapter, titled with that name. In each section:
+- bullet points for the key ideas, in the order they build on each other
+- **bold** every key term the first time it appears, followed by a plain-English definition
+- a short concrete example where it helps
+- any formulas or graphs described in words, with what each part means
+## Key terms
+(a Markdown table: Term | Meaning)
+## Quick self-check
+(5 questions, each followed on the next line by "> Answer: ...")
+Only use what is in the material. Markdown only, no intro or sign-off.`,
+    quick: `Write a one-page quick review sheet for this course material: the most important ideas only.
+## Big ideas
+(5-8 bullets)
+Then one short ## section per chapter or main topic (if there are "=== name ===" file markers, one per file) with 3-5 bullets each, **bold** key terms.
+## Must-know terms
+(Markdown table: Term | Meaning, the 8-12 most important)
+Only use what is in the material. Markdown only, no intro or sign-off.`,
+  };
+
+  function renderPicker() {
+    const list = OH.materials.list();
+    material = OH.materials.active();
+    $("#mat").innerHTML = list.length
+      ? list.map((m) => `<option value="${m.id}" ${m.id === material?.id ? "selected" : ""}>${OH.esc(m.title)}</option>`).join("")
+      : `<option>No material yet</option>`;
+    $("#mat").disabled = !list.length;
+  }
+  $("#mat").onchange = (e) => { stop(); OH.materials.setActive(e.target.value); };
+  $("#add").onclick = () => OH.openLoader();
+  window.addEventListener("oh:material", () => { renderPicker(); render(); });
+
+  function stop() { controller?.abort(); controller = null; OH.voice?.stop(); }
+
+  function render() {
+    $("#toc").innerHTML = "";
+    if (!material) {
+      $("#stage").innerHTML = `<div class="empty"><div class="big">📚</div><h2>Add something to read</h2><p class="muted">Upload one or more chapters, paste a link, or paste notes, and I'll turn them into clean study notes.</p><button class="btn primary" onclick="OH.openLoader()">＋ Add material</button></div>`;
+      return;
+    }
+    const n = material.notes;
+    if (!n || !n.text) return renderStart();
+    showNotes(n.text, n);
+  }
+
+  function renderStart() {
+    const files = material.files?.length ? `<p class="faint" style="font-size:13px">Covers ${material.files.length} files: ${material.files.map(OH.esc).join(", ")}</p>` : "";
+    $("#stage").innerHTML = `
+      <div class="empty">
+        <div class="big">📝</div>
+        <h2>Notes for “${OH.esc(material.title)}”</h2>
+        ${files}
+        <p class="muted">Pick how much you want to read.</p>
+        <div class="opts">
+          <button class="btn primary" data-kind="full">📖 Full study notes</button>
+          <button class="btn" data-kind="quick">⚡ One-page review sheet</button>
+        </div>
+      </div>`;
+    $("#stage").querySelectorAll("[data-kind]").forEach((b) => (b.onclick = () => generate(b.dataset.kind)));
+  }
+
+  function toolbar(n) {
+    return `<div class="toolbar">
+      <button class="btn sm" id="nb-listen">🔊 Listen</button>
+      <button class="btn sm" id="nb-print">🖨 Print / save PDF</button>
+      <button class="btn sm" id="nb-copy">📋 Copy</button>
+      <button class="btn sm ghost" id="nb-full">📖 Full notes</button>
+      <button class="btn sm ghost" id="nb-quick">⚡ Review sheet</button>
+      <span class="grow"></span>
+      <a class="btn sm" href="tutor.html?ask=${encodeURIComponent("I just read my notes on this. Ask me 3 questions to check what I remember, one at a time.")}">✦ Quiz me on these</a>
+    </div>
+    <div class="meta">${n.kind === "quick" ? "One-page review sheet" : "Full study notes"} · made ${n.at ? OH.timeAgo(n.at) : "just now"} from “${OH.esc(material.title)}” · AI-written: double-check anything important against your class notes.</div>`;
+  }
+
+  function showNotes(text, n, streaming) {
+    $("#stage").innerHTML = toolbar(n) + `<article class="notes md" id="notes">${OH.md(text)}</article>`;
+    if (!streaming) wire(n);
+  }
+
+  function wire(n) {
+    const art = $("#notes");
+    const heads = [...art.querySelectorAll("h2")];
+    heads.forEach((h, i) => (h.id = "sec-" + i));
+    $("#toc").innerHTML = heads.length ? `<h4>On this page</h4>` + heads.map((h, i) => `<a href="#sec-${i}">${OH.esc(h.textContent)}</a>`).join("") : "";
+    const listen = $("#nb-listen");
+    listen.onclick = () => {
+      OH.voice.unlock();
+      if (OH.voice.speaking) { OH.voice.stop(); listen.textContent = "🔊 Listen"; return; }
+      listen.textContent = "⏹ Stop";
+      OH.voice.speak(n.text).then(() => (listen.textContent = "🔊 Listen"));
+    };
+    $("#nb-print").onclick = () => window.print();
+    $("#nb-copy").onclick = () => navigator.clipboard?.writeText(n.text).then(() => OH.toast("Notes copied"));
+    $("#nb-full").onclick = () => generate("full");
+    $("#nb-quick").onclick = () => generate("quick");
+  }
+
+  async function generate(kind) {
+    stop();
+    const n = { kind, text: "", at: Date.now() };
+    showNotes(`<div class="typing"><span></span><span></span><span></span></div>`, n, true);
+    $("#notes").innerHTML = `<p class="muted">Writing your ${kind === "quick" ? "review sheet" : "notes"}…</p><div class="typing"><span></span><span></span><span></span></div>`;
+    controller = new AbortController();
+    const forId = material.id;
+    let pending = false;
+    try {
+      await OH.streamChat(
+        { persona: "professor", task: "notes", length: "notes", material: { title: material.title, text: material.text }, messages: [{ role: "user", content: PROMPTS[kind] }] },
+        (full) => {
+          n.text = full;
+          if (pending) return;
+          pending = true;
+          requestAnimationFrame(() => { pending = false; const a = $("#notes"); if (a) a.innerHTML = OH.md(n.text); });
+        },
+        controller.signal
+      );
+      if (!n.text.trim()) throw new Error("No notes came back. Try again.");
+      OH.materials.update(forId, { notes: n });
+      if (material.id === forId) { material.notes = n; showNotes(n.text, n); }
+      OH.stats.bump(() => {});
+    } catch (err) {
+      if (err.name === "AbortError") return;
+      $("#stage").innerHTML = `<div class="empty"><div class="big">😵</div><h3>Couldn't write the notes</h3><p class="muted">${OH.esc(err.message || err)}${location.hostname === "localhost" ? " (The real AI runs once the site is deployed.)" : ""}</p><button class="btn primary" id="retry">Try again</button></div>`;
+      $("#retry").onclick = () => generate(kind);
+    } finally {
+      controller = null;
+    }
+  }
+
+  window.addEventListener("beforeunload", stop);
+  renderPicker();
+  render();
+  OH.status().then((st) => {
+    if (material && st.maxChars && material.text.length > st.maxChars) {
+      OH.toast(`Heads up: this material is long, so the notes cover about the first ${Math.round((st.maxChars / material.text.length) * 100)}%. Add very long chapters as separate materials.`);
+    }
+  });
+})();
+</script>
+</body>
+</html>

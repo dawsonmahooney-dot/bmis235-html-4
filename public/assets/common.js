@@ -47,6 +47,7 @@
         <a href="index.html" data-k="home">Home</a>
         <a href="tutor.html" data-k="tutor">AI Tutor</a>
         <a href="talk.html" data-k="talk">Talk</a>
+        <a href="notes.html" data-k="notes">Notes</a>
         <a href="study.html" data-k="study">Study Lab</a>
         <a href="progress.html" data-k="progress">Progress</a>
       </div>
@@ -249,10 +250,15 @@
         <div data-pane="pdf">
           <label class="drop" id="ldr-drop">
             <div class="big">📄</div>
-            <div><b>Drop a PDF here</b> or click to choose</div>
-            <div class="faint" style="font-size:13px">Text is read right in your browser</div>
-            <input type="file" accept="application/pdf,.pdf,.txt,.md" hidden>
+            <div><b>Drop PDFs here</b> or click to choose</div>
+            <div class="faint" style="font-size:13px">Pick several chapters at once if you want. Text is read right in your browser.</div>
+            <input type="file" accept="application/pdf,.pdf,.txt,.md" multiple hidden>
           </label>
+          <div id="ldr-multi" class="hidden" style="margin-top:12px">
+            <div id="ldr-files" class="faint" style="font-size:13px;margin-bottom:8px"></div>
+            <input class="input" id="ldr-set" placeholder="Name this study set (e.g. ECON 202 Ch. 3–5)" style="margin-bottom:8px">
+            <label class="row" style="font-size:14px;gap:8px;cursor:pointer"><input type="checkbox" id="ldr-combine" checked> Combine into one study set (study all chapters together)</label>
+          </div>
         </div>
         <div data-pane="link" class="hidden">
           <input class="input" id="ldr-url" type="url" placeholder="https://… (article, textbook page, or a .pdf link)">
@@ -274,7 +280,7 @@
       document.body.appendChild(back);
       const $ = (s) => back.querySelector(s);
       let tab = "pdf";
-      let file = null;
+      let files = [];
       const close = (val) => {
         back.remove();
         resolve(val || null);
@@ -287,18 +293,21 @@
             tab = b.dataset.tab;
             back.querySelectorAll("[data-tab]").forEach((x) => x.classList.toggle("on", x === b));
             back.querySelectorAll("[data-pane]").forEach((p) => p.classList.toggle("hidden", p.dataset.pane !== tab));
-            $("#ldr-go").textContent = tab === "pdf" && file ? "Add " + file.name : "Add material";
+            $("#ldr-go").textContent = tab === "pdf" && files.length ? (files.length > 1 ? `Read ${files.length} files` : "Read this file") : "Add material";
           })
       );
       const drop = $("#ldr-drop");
       const input = drop.querySelector("input");
-      const pick = (f) => {
-        if (!f) return;
-        file = f;
-        drop.querySelector("b").textContent = "✓ " + f.name;
-        $("#ldr-go").textContent = "Read this file";
+      const pick = (list) => {
+        files = Array.from(list || []).filter((f) => /\.(pdf|txt|md)$/i.test(f.name) || f.type === "application/pdf");
+        if (!files.length) return;
+        const multi = files.length > 1;
+        drop.querySelector("b").textContent = multi ? `✓ ${files.length} files selected` : "✓ " + files[0].name;
+        $("#ldr-multi").classList.toggle("hidden", !multi);
+        $("#ldr-files").innerHTML = files.map((f) => "📄 " + escapeHtml(f.name)).join("<br>");
+        $("#ldr-go").textContent = multi ? `Read ${files.length} files` : "Read this file";
       };
-      input.onchange = () => pick(input.files[0]);
+      input.onchange = () => pick(input.files);
       drop.ondragover = (e) => {
         e.preventDefault();
         drop.classList.add("over");
@@ -307,7 +316,7 @@
       drop.ondrop = (e) => {
         e.preventDefault();
         drop.classList.remove("over");
-        pick(e.dataTransfer.files[0]);
+        pick(e.dataTransfer.files);
       };
       const busy = (msg, pct) => {
         $("#ldr-status").classList.remove("hidden");
@@ -320,14 +329,32 @@
         try {
           let m;
           if (tab === "pdf") {
-            if (!file) throw new Error("Choose a PDF first.");
-            if (/\.(txt|md)$/i.test(file.name)) {
-              m = { title: file.name.replace(/\.\w+$/, ""), text: await file.text(), source: file.name };
-            } else {
-              busy("Reading pages…", 0);
-              const text = await OH.pdfText(await file.arrayBuffer(), (p) => busy(`Reading pages… ${Math.round(p * 100)}%`, p));
-              m = { title: file.name.replace(/\.pdf$/i, ""), text, source: file.name };
+            if (!files.length) throw new Error("Choose a PDF first.");
+            const read = [];
+            for (let i = 0; i < files.length; i++) {
+              const f = files[i];
+              const name = f.name.replace(/\.\w+$/, "");
+              const lead = files.length > 1 ? `File ${i + 1} of ${files.length}: ` : "";
+              busy(lead + "Reading pages…", i / files.length);
+              const text = /\.(txt|md)$/i.test(f.name)
+                ? await f.text()
+                : await OH.pdfText(await f.arrayBuffer(), (p) => busy(`${lead}Reading pages… ${Math.round(p * 100)}%`, (i + p) / files.length));
+              read.push({ title: name, text, source: f.name });
             }
+            if (read.length > 1 && !$("#ldr-combine").checked) {
+              const st = await OH.status();
+              let last;
+              for (const r of read) { r.chars = r.text.length; r.truncated = st.maxChars && r.text.length > st.maxChars; last = OH.materials.add(r) || last; }
+              toast(`Added ${read.length} materials`);
+              close(last);
+              return;
+            }
+            m = read.length === 1 ? read[0] : {
+              title: $("#ldr-set").value.trim() || read.map((r) => r.title).join(" + ").slice(0, 80),
+              text: read.map((r) => `=== ${r.title} ===\n${r.text}`).join("\n\n"),
+              source: read.length + " files",
+              files: read.map((r) => r.title),
+            };
           } else if (tab === "link") {
             const url = $("#ldr-url").value.trim();
             if (!url) throw new Error("Paste a link first.");
