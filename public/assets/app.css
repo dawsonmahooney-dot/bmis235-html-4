@@ -232,7 +232,7 @@ textarea.input { resize: vertical; min-height: 120px; }
 .login { width: min(420px, 100%); padding: 30px 26px 24px; }
 .login-orb { width: 64px; height: 64px; margin: 0 auto 14px; border-radius: 22px; display: grid; place-items: center; font-size: 28px; color: #fff; background: conic-gradient(from 200deg, var(--accent), var(--accent-2), var(--accent)); box-shadow: 0 16px 40px -14px var(--accent); }
 .login-back { backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
-@media (max-width: 640px) { .user-chip:has(.avatar) .uname { display: none; } .user-chip:has(.avatar) { padding: 0 5px; } }
+@media (max-width: 640px) { #time-chip { display: none; } .user-chip:has(.avatar) .uname { display: none; } .user-chip:has(.avatar) { padding: 0 5px; } }
 .brand { white-space: nowrap; flex: none; }
 .nav-links { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; min-width: 0; }
 .nav-links a { flex: none; }
