@@ -50,12 +50,12 @@
         <a href="study.html" data-k="study">Study Lab</a>
         <a href="progress.html" data-k="progress">Progress</a>
       </div>
-      <button class="user-chip" id="user-chip" title="Your account"></button>
+      <span class="user-chip" id="time-chip" title="Time studied" style="cursor:default;padding:0 12px"></span><button class="user-chip" id="user-chip" title="Your account"></button>
       <button class="icon-btn" id="theme-btn" title="Light / dark" aria-label="Toggle light or dark mode">◐</button>`;
     el.querySelector(`[data-k="${active}"]`)?.classList.add("active");
     el.querySelector("#theme-btn").onclick = OH.toggleTheme;
     document.body.prepend(el);
-    OH.account.renderChip();
+    OH.account.renderChip(); OH.timer.start(active);
     if (active !== "home") OH.account.require(); // tools need a username; the home page stays open to everyone
   };
 
@@ -395,7 +395,7 @@
       clearTimeout(syncTimer);
       syncTimer = setTimeout(() => this.save(), 4000);
     },
-    async save(keepalive) {
+    quietChange() { if (this.user) dirty = true; }, async save(keepalive) {
       if (!this.user || !dirty || saving) return;
       clearTimeout(syncTimer);
       dirty = false;
@@ -485,6 +485,6 @@
       };
     },
   };
-  addEventListener("pagehide", () => OH.account.save(true));
+  OH.timer = { get() { try { return JSON.parse(localStorage.getItem("oh.time")) || {}; } catch { return {}; } }, today() { return new Date().toLocaleDateString("en-CA"); }, fmt(s) { const m = Math.round(s / 60); return m < 60 ? m + "m" : Math.floor(m / 60) + "h " + (m % 60) + "m"; }, total() { return Object.values(this.get()).reduce((a, b) => a + b, 0); }, render() { const c = document.getElementById("time-chip"); if (!c) return; const t = this.get(); const d = t[this.today()] || 0; c.textContent = "⏱ " + this.fmt(d) + " today"; c.title = "Time studied today: " + this.fmt(d) + " · All time: " + this.fmt(this.total()); }, start(page) { this.render(); if (page === "home" || this.running) return; this.running = true; let last = Date.now(), ticks = 0; ["pointerdown", "keydown", "scroll", "touchstart", "mousemove"].forEach((e) => addEventListener(e, () => (last = Date.now()), { passive: true })); setInterval(() => { if (document.visibilityState !== "visible" || (page !== "talk" && Date.now() - last > 180000)) return; const t = this.get(); const d = this.today(); t[d] = (t[d] || 0) + 15; try { localStorage.setItem("oh.time", JSON.stringify(t)); } catch {} OH.account.quietChange(); if (++ticks % 20 === 0) OH.account.save(); this.render(); }, 15000); } }; addEventListener("pagehide", () => OH.account.save(true));
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") OH.account.save(true); });
 })();
