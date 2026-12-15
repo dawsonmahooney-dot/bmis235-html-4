@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/app.css">
   <style>
-    .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 22px 0; }
+    .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin: 22px 0; }
     .tile .n { font-family: var(--display); font-size: 38px; font-weight: 700; line-height: 1; }
     .tile .l { font-size: 13px; color: var(--muted); margin-top: 6px; }
     .grid2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 18px; }
@@ -41,7 +41,7 @@
     <div class="grow">
       <div class="eyebrow">Progress</div>
       <h1 style="font-size:clamp(30px,5vw,44px);margin:4px 0 0">Is it working?</h1>
-      <p class="muted" style="margin:6px 0 0">Everything here is tracked on this device as you study. Use it as evidence for your “Did it work?” section.</p>
+      <p class="muted" style="margin:6px 0 0">Everything here is tracked as you study and saved to your account. Use it as evidence for your “Did it work?” section.</p>
     </div>
     <button class="btn" id="dl">⤓ Download my data</button>
   </div>
@@ -54,7 +54,7 @@
       <div id="quizchart"></div>
     </div>
     <div class="card">
-      <h3>Study activity · last 14 days</h3>
+      <h3>Minutes studied · last 14 days</h3>
       <div class="bars" id="bars"></div>
       <div class="row faint" style="justify-content:space-between;font-size:11px;margin-top:4px"><span id="d0"></span><span>today</span></div>
       <h3 style="margin-top:22px">Teach-back scores</h3>
@@ -88,7 +88,7 @@
     const delta = q.length > 1 ? last - first : null;
 
     $("#tiles").innerHTML = [
-      { n: s.questions || 0, l: "questions asked the tutor<br>(instead of emailing)" },
+      { n: OH.timer.fmt(OH.timer.total()), l: "total time studied<br>(" + OH.timer.fmt(OH.timer.get()[OH.timer.today()] || 0) + " today)" }, { n: s.questions || 0, l: "questions asked the tutor<br>(instead of emailing)" },
       { n: q.length, l: "practice quizzes taken" },
       { n: best == null ? "—" : best + "%", l: delta == null ? "best quiz score" : `best score · <b style="color:${delta >= 0 ? "var(--ok)" : "var(--danger)"}">${delta >= 0 ? "+" : ""}${delta} pts</b> first→latest` },
       { n: conf.length ? `${resolved}/${conf.length}` : "—", l: "confusing concepts resolved" },
@@ -112,10 +112,10 @@
 
     // Activity bars
     const days = [];
-    for (let i = 13; i >= 0; i--) { const d = new Date(Date.now() - i * 864e5).toISOString().slice(0, 10); days.push([d, s.days?.[d] || 0]); }
+    for (let i = 13; i >= 0; i--) { const d = new Date(Date.now() - i * 864e5).toLocaleDateString("en-CA"); days.push([d, Math.round((OH.timer.get()[d] || 0) / 60)]); }
     const max = Math.max(1, ...days.map((d) => d[1]));
-    $("#bars").innerHTML = days.map(([d, n]) => `<div class="${n ? "" : "zero"}" style="height:${(n / max) * 100}%" title="${d}: ${n} actions"></div>`).join("");
-    $("#d0").textContent = new Date(days[0][0]).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    $("#bars").innerHTML = days.map(([d, n]) => `<div class="${n ? "" : "zero"}" style="height:${(n / max) * 100}%" title="${d}: ${n} min studied"></div>`).join("");
+    $("#d0").textContent = new Date(days[0][0] + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
     // Teach-backs
     const tb = (s.teachbacks || []).slice(-6).reverse();
